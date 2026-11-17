@@ -21,11 +21,16 @@ class ExampleTest extends TestCase
             ->assertOk()
             ->assertJsonStructure([
                 'success',
-                'service',
-                'version',
-                'timestamp',
+                'message',
+                'data' => [
+                    'service',
+                    'version',
+                    'currency',
+                    'timestamp',
+                ],
             ])
             ->assertJsonPath('success', true)
-            ->assertJsonPath('version', 'v1');
+            ->assertJsonPath('data.version', 'v1')
+            ->assertJsonPath('data.currency', 'IDR');
     }
 }

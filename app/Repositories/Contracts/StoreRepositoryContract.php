@@ -1,0 +1,15 @@
+<?php
+
+namespace App\Repositories\Contracts;
+
+use App\Enums\StoreRole;
+use App\Support\StoreContext;
+
+interface StoreRepositoryContract
+{
+    public function findContextBySlug(string $slug): ?StoreContext;
+
+    public function findDefaultContext(): ?StoreContext;
+
+    public function findMemberRole(int $storeId, int $userId): ?StoreRole;
+}
