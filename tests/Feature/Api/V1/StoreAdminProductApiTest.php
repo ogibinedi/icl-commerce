@@ -1,0 +1,316 @@
+<?php
+
+namespace Tests\Feature\Api\V1;
+
+use App\Enums\ApiErrorCode;
+use App\Enums\StoreRole;
+use App\Enums\StoreStatus;
+use App\Models\Category;
+use App\Models\Inventory;
+use App\Models\Product;
+use App\Models\Store;
+use App\Models\StoreMember;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class StoreAdminProductApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_store_owner_can_create_multi_variant_and_dynamic_spec_products(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $owner = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
+        $tops = Category::query()->where('slug', 'kaos-atasan')->firstOrFail();
+        $laptops = Category::query()->where('slug', 'laptop-komputer')->firstOrFail();
+
+        Sanctum::actingAs($owner);
+
+        // 1. Multi-variant fashion product
+        $fashion = $this->postJson('/api/v1/stores/toko-utama/admin/products', [
+            'category_id' => $tops->id,
+            'name' => 'Kaos Polos Premium',
+            'description' => 'Kaos harian nyaman.',
+            'specifications' => [
+                'material' => 'Cotton Combed 30s',
+            ],
+            'variants' => [
+                [
+                    'sku' => 'KAO-HITAM-M',
+                    'price' => 89000,
+                    'weight_grams' => 250,
+                    'initial_stock' => 15,
+                    'options' => ['color' => 'hitam', 'size' => 'm'],
+                ],
+                [
+                    'sku' => 'KAO-PUTIH-L',
+                    'price' => 92000,
+                    'weight_grams' => 260,
+                    'initial_stock' => 10,
+                    'options' => ['color' => 'putih', 'size' => 'l'],
+                ],
+            ],
+        ]);
+
+        $fashion
+            ->assertStatus(201)
+            ->assertJsonPath('data.slug', 'kaos-polos-premium')
+            ->assertJsonPath('data.specifications.0.value', 'Cotton Combed 30s')
+            ->assertJsonCount(2, 'data.variants')
+            ->assertJsonPath('data.variants.0.inventory.qty_on_hand', 15);
+
+        $this->assertDatabaseHas('stock_movements', [
+            'variant_id' => $fashion->json('data.variants.0.id'),
+            'delta_on_hand' => 15,
+            'reason' => 'initial_stock',
+        ]);
+
+        $productId = $fashion->json('data.id');
+        $variantId = $fashion->json('data.variants.0.id');
+
+        $this->getJson('/api/v1/stores/toko-utama/admin/products?search=KAO-HITAM')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $productId);
+
+        $this->patchJson("/api/v1/stores/toko-utama/admin/products/{$productId}", [
+            'name' => 'Kaos Polos Premium Edisi 2',
+            'specifications' => ['material' => 'Cotton Combed 24s'],
+            'variants' => [
+                [
+                    'id' => $variantId,
+                    'sku' => 'KAO-HITAM-M',
+                    'price' => 95000,
+                    'weight_grams' => 250,
+                    'options' => ['color' => 'hitam', 'size' => 'm'],
+                ],
+                [
+                    'sku' => 'KAO-NAVY-XL',
+                    'price' => 99000,
+                    'weight_grams' => 270,
+                    'initial_stock' => 3,
+                    'options' => ['color' => 'navy', 'size' => 'xl'],
+                ],
+            ],
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.name', 'Kaos Polos Premium Edisi 2')
+            ->assertJsonPath('data.specifications.0.value', 'Cotton Combed 24s');
+
+        $this->deleteJson("/api/v1/stores/toko-utama/admin/products/{$productId}")
+            ->assertOk();
+
+        $this->assertSoftDeleted('products', ['id' => $productId]);
+    }
+
+    public function test_dynamic_validation_and_volumetric_weight_on_electronics_product(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $owner = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
+        $laptops = Category::query()->where('slug', 'laptop-komputer')->firstOrFail();
+
+        Sanctum::actingAs($owner);
+
+        // Missing required 'processor' and non-numeric 'warranty' must return 422.
+        $this->postJson('/api/v1/stores/toko-utama/admin/products', [
+            'category_id' => $laptops->id,
+            'name' => 'Ultrabook 14',
+            'specifications' => [
+                'warranty' => 'dua tahun',
+            ],
+            'variants' => [
+                [
+                    'sku' => 'LPT-001',
+                    'price' => 12500000,
+                    'weight_grams' => 1200,
+                ],
+            ],
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('error_code', ApiErrorCode::VALIDATION_ERROR->value);
+
+        // Valid simple 1-variant product with volumetric dimensions (40x30x15 / 6000 = 3kg = 3000g > 1200g)
+        $created = $this->postJson('/api/v1/stores/toko-utama/admin/products', [
+            'category_id' => $laptops->id,
+            'name' => 'Ultrabook 14',
+            'specifications' => [
+                'processor' => 'Intel Core i7',
+                'warranty' => 24,
+            ],
+            'variants' => [
+                [
+                    'sku' => 'lpt-001',
+                    'price' => 12500000,
+                    'weight_grams' => 1200,
+                    'length_cm' => 40,
+                    'width_cm' => 30,
+                    'height_cm' => 15,
+                    'initial_stock' => 4,
+                ],
+            ],
+        ]);
+
+        $created
+            ->assertStatus(201)
+            ->assertJsonPath('data.variants.0.sku', 'LPT-001')
+            ->assertJsonPath('data.variants.0.is_default', true)
+            ->assertJsonPath('data.variants.0.chargeable_weight_grams', 3000);
+    }
+
+    public function test_variant_stock_adjustment_protects_reserved_stock(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $owner = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
+        $tops = Category::query()->where('slug', 'kaos-atasan')->firstOrFail();
+
+        Sanctum::actingAs($owner);
+
+        $created = $this->postJson('/api/v1/stores/toko-utama/admin/products', [
+            'category_id' => $tops->id,
+            'name' => 'Kaos Uji Mutasi',
+            'variants' => [
+                [
+                    'sku' => 'MUT-001',
+                    'price' => 50000,
+                    'weight_grams' => 200,
+                    'initial_stock' => 5,
+                ],
+            ],
+        ])->assertStatus(201);
+
+        $variantId = $created->json('data.variants.0.id');
+
+        Inventory::query()->where('variant_id', $variantId)->update(['qty_reserved' => 3]);
+
+        // Reducing by 3 when only 2 are available (5 - 3 = 2) must fail with 409.
+        $this->patchJson("/api/v1/stores/toko-utama/admin/variants/{$variantId}/stock", [
+            'delta' => -3,
+            'reason' => 'admin_damage',
+            'note' => 'Rusak gudang',
+        ])
+            ->assertStatus(409)
+            ->assertJsonPath('error_code', ApiErrorCode::INSUFFICIENT_STOCK->value);
+
+        // Restocking +5 succeeds and writes StockMovement.
+        $this->patchJson("/api/v1/stores/toko-utama/admin/variants/{$variantId}/stock", [
+            'delta' => 5,
+            'reason' => 'admin_restock',
+            'note' => 'Tambah stok baru',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.inventory.qty_on_hand', 10)
+            ->assertJsonPath('data.inventory.qty_available', 7);
+
+        $this->assertDatabaseHas('stock_movements', [
+            'variant_id' => $variantId,
+            'delta_on_hand' => 5,
+            'reason' => 'admin_restock',
+        ]);
+    }
+
+    public function test_image_upload_reencodes_to_webp_generates_thumbnails_and_deletes_cleanly(): void
+    {
+        Storage::fake('public');
+        $this->seed(DatabaseSeeder::class);
+
+        $owner = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
+        $tops = Category::query()->where('slug', 'kaos-atasan')->firstOrFail();
+
+        Sanctum::actingAs($owner);
+
+        $created = $this->postJson('/api/v1/stores/toko-utama/admin/products', [
+            'category_id' => $tops->id,
+            'name' => 'Kaos Foto WebP',
+            'variants' => [
+                ['sku' => 'IMG-001', 'price' => 75000, 'weight_grams' => 200, 'initial_stock' => 1],
+            ],
+        ])->assertStatus(201);
+
+        $productId = $created->json('data.id');
+        $file = UploadedFile::fake()->image('produk.png', 1000, 500);
+
+        $upload = $this->postJson("/api/v1/stores/toko-utama/admin/products/{$productId}/images", [
+            'image' => $file,
+            'is_primary' => true,
+        ]);
+
+        $upload
+            ->assertStatus(201)
+            ->assertJsonPath('data.is_primary', true);
+
+        $imageId = $upload->json('data.id');
+        $product = Product::query()->findOrFail($productId);
+        $image = $product->images()->findOrFail($imageId);
+
+        Storage::disk('public')->assertExists($image->path_original);
+        Storage::disk('public')->assertExists($image->path_medium);
+        Storage::disk('public')->assertExists($image->path_thumb);
+
+        $thumbInfo = getimagesizefromstring(Storage::disk('public')->get($image->path_thumb));
+        $this->assertSame(IMAGETYPE_WEBP, $thumbInfo[2]);
+        $this->assertSame(300, $thumbInfo[0]);
+        $this->assertSame(150, $thumbInfo[1]);
+
+        $this->deleteJson("/api/v1/stores/toko-utama/admin/products/{$productId}/images/{$imageId}")
+            ->assertOk();
+
+        Storage::disk('public')->assertMissing($image->path_original);
+        Storage::disk('public')->assertMissing($image->path_medium);
+        Storage::disk('public')->assertMissing($image->path_thumb);
+    }
+
+    public function test_cross_store_isolation_prevents_accessing_other_store_products(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $ownerA = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
+        $tops = Category::query()->where('slug', 'kaos-atasan')->firstOrFail();
+
+        $storeB = Store::query()->create([
+            'name' => 'Toko Kedua',
+            'slug' => 'toko-kedua',
+            'status' => StoreStatus::ACTIVE,
+            'origin_destination_code' => '23',
+        ]);
+        $ownerB = User::factory()->create();
+        StoreMember::query()->create([
+            'store_id' => $storeB->id,
+            'user_id' => $ownerB->id,
+            'role' => StoreRole::OWNER,
+            'is_active' => true,
+        ]);
+
+        Sanctum::actingAs($ownerB);
+        $productB = $this->postJson('/api/v1/stores/toko-kedua/admin/products', [
+            'category_id' => $tops->id,
+            'name' => 'Produk Toko Kedua',
+            'variants' => [
+                ['sku' => 'SHARED-SKU-01', 'price' => 60000, 'weight_grams' => 200, 'initial_stock' => 2],
+            ],
+        ])->assertStatus(201);
+
+        $productBId = $productB->json('data.id');
+
+        // Same SKU in Store A must be allowed!
+        Sanctum::actingAs($ownerA);
+        $this->postJson('/api/v1/stores/toko-utama/admin/products', [
+            'category_id' => $tops->id,
+            'name' => 'Produk Toko Utama',
+            'variants' => [
+                ['sku' => 'SHARED-SKU-01', 'price' => 65000, 'weight_grams' => 200, 'initial_stock' => 2],
+            ],
+        ])->assertStatus(201);
+
+        // Owner A cannot access Store B's product via Store A route (404) or Store B route (403).
+        $this->getJson("/api/v1/stores/toko-utama/admin/products/{$productBId}")
+            ->assertStatus(404);
+
+        $this->getJson("/api/v1/stores/toko-kedua/admin/products/{$productBId}")
+            ->assertStatus(403)
+            ->assertJsonPath('error_code', ApiErrorCode::FORBIDDEN->value);
+    }
+}

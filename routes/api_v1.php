@@ -1,10 +1,15 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\AttributeController;
+use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\StoreAdmin\ProductController as StoreAdminProductController;
+use App\Http\Controllers\Api\V1\StoreAdmin\ProductImageController as StoreAdminProductImageController;
+use App\Http\Controllers\Api\V1\StoreAdmin\VariantStockController as StoreAdminVariantStockController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class)
@@ -29,3 +34,32 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
     Route::get('/me', [MeController::class, 'show'])->name('me.show');
     Route::put('/me', [MeController::class, 'update'])->name('me.update');
 });
+
+Route::prefix('admin')
+    ->name('admin.')
+    ->middleware(['auth:sanctum', 'super.admin', 'throttle:api'])
+    ->group(function (): void {
+        Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
+        Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
+        Route::patch('/categories/{category}', [CategoryController::class, 'update'])->name('categories.update');
+        Route::put('/categories/{category}/attributes', [CategoryController::class, 'syncAttributes'])->name('categories.attributes.sync');
+
+        Route::get('/attributes', [AttributeController::class, 'index'])->name('attributes.index');
+        Route::post('/attributes', [AttributeController::class, 'store'])->name('attributes.store');
+    });
+
+Route::prefix('stores/{store}/admin')
+    ->name('stores.admin.')
+    ->middleware(['auth:sanctum', 'store.context', 'store.member:owner,admin,staff', 'throttle:api'])
+    ->group(function (): void {
+        Route::get('/products', [StoreAdminProductController::class, 'index'])->name('products.index');
+        Route::post('/products', [StoreAdminProductController::class, 'store'])->name('products.store');
+        Route::get('/products/{productId}', [StoreAdminProductController::class, 'show'])->name('products.show');
+        Route::patch('/products/{productId}', [StoreAdminProductController::class, 'update'])->name('products.update');
+        Route::delete('/products/{productId}', [StoreAdminProductController::class, 'destroy'])->name('products.destroy');
+
+        Route::post('/products/{productId}/images', [StoreAdminProductImageController::class, 'store'])->name('products.images.store');
+        Route::delete('/products/{productId}/images/{imageId}', [StoreAdminProductImageController::class, 'destroy'])->name('products.images.destroy');
+
+        Route::patch('/variants/{variantId}/stock', StoreAdminVariantStockController::class)->name('variants.stock.adjust');
+    });

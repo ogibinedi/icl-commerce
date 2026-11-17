@@ -3,6 +3,7 @@
 use App\Enums\ApiErrorCode;
 use App\Exceptions\DomainException;
 use App\Http\Middleware\EnsureStoreMember;
+use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\ResolveGuestToken;
 use App\Http\Middleware\ResolveStoreContext;
 use App\Http\Responses\ApiResponse;
@@ -33,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'guest.token' => ResolveGuestToken::class,
             'store.context' => ResolveStoreContext::class,
             'store.member' => EnsureStoreMember::class,
+            'super.admin' => EnsureSuperAdmin::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

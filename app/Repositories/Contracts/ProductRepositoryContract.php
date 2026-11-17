@@ -2,4 +2,22 @@
 
 namespace App\Repositories\Contracts;
 
-interface ProductRepositoryContract {}
+use App\Models\Product;
+use App\Models\ProductVariant;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+
+interface ProductRepositoryContract
+{
+    /**
+     * @param  array<string, mixed>  $filters
+     */
+    public function paginateForStore(int $storeId, array $filters, int $perPage): LengthAwarePaginator;
+
+    public function findForStore(int $storeId, int $productId): ?Product;
+
+    public function findVariantForStore(int $storeId, int $variantId): ?ProductVariant;
+
+    public function slugExistsInStore(int $storeId, string $slug, ?int $ignoreProductId = null): bool;
+
+    public function skuExistsInStore(int $storeId, string $sku, ?int $ignoreVariantId = null): bool;
+}
