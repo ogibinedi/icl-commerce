@@ -45,3 +45,10 @@ Semua perubahan penting pada proyek **ICL Commerce** dicatat di dokumen ini. For
   - Storefront katalog (`/`, `/catalog`, `/stores/{slug}`), halaman detail produk (`/products/{slug}`, `/stores/{storeSlug}/products/{productSlug}`), dan `/sitemap.xml` dengan meta OpenGraph serta Schema.org JSON-LD.
   - Komponen Vue `ProductDetailWorkbench.vue` (galeri sinkron varian, selector varian adaptif, tabel spesifikasi, sticky mobile CTA) dan `StoreProductManager.vue` (form katalog dinamis sesuai kategori, stok, upload WebP).
   - `DemoProductSeeder` idempoten (4 contoh produk lintas kategori beserta gambar WebP) serta Feature tests storefront, SEO, dan otorisasi web admin.
+
+### Fixed
+
+- **Storefront PDP Variant Selection, Media URL & SEO JSON-LD:**
+  - Memperbaiki logika `selectOption()` dan `optionState()` di `ProductDetailWorkbench.vue` agar matriks varian sparse tidak kembali ke varian pertama saat memilih kombinasi ukuran/warna yang belum tersedia berpasangan.
+  - Memperbaiki serialisasi `PublicProductDetailResource` di `StorefrontController::renderProductDetail()` sehingga `og:image` dan `image` Schema.org JSON-LD tidak bernilai `null`.
+  - Menambahkan `App\Support\MediaUrl` untuk menghasilkan URL `/storage/...` mengikuti host HTTP aktif pada driver disk lokal `public` dan membedakan harga varian contoh di `DemoProductSeeder`.

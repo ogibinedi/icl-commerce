@@ -57,6 +57,7 @@ watch(
             activeImageIndex.value = matchIdx;
         }
         qty.value = 1;
+        cartFeedback.value = '';
     },
     { immediate: true },
 );
@@ -66,27 +67,67 @@ const activeImage = computed(
     () => displayedImages.value[activeImageIndex.value] || displayedImages.value[0] || null,
 );
 
-function isOptionAvailable(axisCode, optionCode) {
+function optionState(axisCode, optionCode) {
     const variants = props.product.variants || [];
-    return variants.some((variant) => {
-        if (variant.options?.[axisCode] !== optionCode) {
-            return false;
-        }
-        const otherMatch = Object.entries(selectedOptions.value).every(([k, v]) => {
+    const matchingOption = variants.filter((v) => v.options?.[axisCode] === optionCode);
+    if (matchingOption.length === 0) {
+        return { exists: false, matchesOtherAxes: false, inStock: false };
+    }
+
+    const exactCandidates = matchingOption.filter((variant) =>
+        Object.entries(selectedOptions.value).every(([k, v]) => {
             if (k === axisCode || !v) {
                 return true;
             }
             return variant.options?.[k] === v;
-        });
-        return otherMatch ? variant.in_stock : true;
-    });
+        }),
+    );
+
+    if (exactCandidates.length > 0) {
+        return {
+            exists: true,
+            matchesOtherAxes: true,
+            inStock: exactCandidates.some((v) => v.in_stock),
+        };
+    }
+
+    return {
+        exists: true,
+        matchesOtherAxes: false,
+        inStock: matchingOption.some((v) => v.in_stock),
+    };
 }
 
 function selectOption(axisCode, optionCode) {
-    selectedOptions.value = {
+    const variants = props.product.variants || [];
+    const candidate = {
         ...selectedOptions.value,
         [axisCode]: optionCode,
     };
+
+    const axes = props.product.variant_axes || [];
+    const exactMatch = variants.find((variant) =>
+        axes.every((axis) => variant.options?.[axis.code] === candidate[axis.code]),
+    );
+
+    if (exactMatch) {
+        selectedOptions.value = { ...exactMatch.options };
+        return;
+    }
+
+    // Sparse variant matrix fallback: keep the user's chosen option and pick a real matching variant.
+    const matchingAxisVariants = variants.filter((v) => v.options?.[axisCode] === optionCode);
+    const bestMatch = matchingAxisVariants.find((v) => v.in_stock) || matchingAxisVariants[0];
+
+    if (bestMatch && bestMatch.options) {
+        selectedOptions.value = { ...bestMatch.options };
+    }
+}
+
+function selectedOptionLabel(axis) {
+    const code = selectedOptions.value[axis.code];
+    const opt = (axis.options || []).find((o) => o.code === code);
+    return opt ? opt.value : '-';
 }
 
 function handleAddToCartPreview() {
@@ -180,7 +221,10 @@ function handleAddToCartPreview() {
 
                 <div v-if="product.variant_axes && product.variant_axes.length > 0" class="mb-3">
                     <div v-for="axis in product.variant_axes" :key="axis.code" class="mb-3">
-                        <div class="small fw-semibold text-dark mb-2">{{ axis.name }}</div>
+                        <div class="small text-secondary mb-2">
+                            <span class="fw-semibold text-dark">{{ axis.name }}:</span>
+                            <span class="ms-1">{{ selectedOptionLabel(axis) }}</span>
+                        </div>
                         <div class="d-flex flex-wrap gap-2">
                             <button
                                 v-for="opt in axis.options"
@@ -190,12 +234,18 @@ function handleAddToCartPreview() {
                                 :class="[
                                     selectedOptions[axis.code] === opt.code
                                         ? 'btn-primary'
-                                        : 'btn-outline-secondary',
+                                        : optionState(axis.code, opt.code).inStock
+                                            ? 'btn-outline-secondary'
+                                            : 'btn-outline-secondary opacity-50',
                                 ]"
-                                :disabled="!isOptionAvailable(axis.code, opt.code)"
+                                :disabled="!optionState(axis.code, opt.code).exists"
                                 @click="selectOption(axis.code, opt.code)"
                             >
                                 {{ opt.value }}
+                                <span
+                                    v-if="!optionState(axis.code, opt.code).inStock"
+                                    class="ms-1 small"
+                                >(Habis)</span>
                             </button>
                         </div>
                     </div>

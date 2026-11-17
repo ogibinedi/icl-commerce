@@ -3,8 +3,8 @@
 namespace App\Http\Resources\V1\Concerns;
 
 use App\Models\ProductVariant;
+use App\Support\MediaUrl;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 
 trait FormatsPublicProduct
 {
@@ -42,6 +42,6 @@ trait FormatsPublicProduct
         $primary = $this->images->firstWhere('is_primary', true) ?? $this->images->first();
         $path = $primary?->path_thumb ?? $primary?->path_medium ?? $primary?->path_original;
 
-        return is_string($path) ? Storage::disk('public')->url($path) : null;
+        return MediaUrl::publicDisk(is_string($path) ? $path : null);
     }
 }

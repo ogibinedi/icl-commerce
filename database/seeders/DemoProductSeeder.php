@@ -54,7 +54,7 @@ class DemoProductSeeder extends Seeder
                         ],
                         [
                             'sku' => 'ICL-KAO-BLK-L',
-                            'price' => 89000,
+                            'price' => 91000,
                             'weight_grams' => 235,
                             'initial_stock' => 12,
                             'options' => ['color' => 'hitam', 'size' => 'l'],
@@ -91,7 +91,7 @@ class DemoProductSeeder extends Seeder
                     'variants' => [
                         [
                             'sku' => 'ICL-KMJ-WHT-L',
-                            'price' => 169000,
+                            'price' => 175000,
                             'weight_grams' => 310,
                             'initial_stock' => 10,
                             'options' => ['color' => 'putih', 'size' => 'l'],

@@ -36,13 +36,18 @@ class StorefrontAndAdminWebTest extends TestCase
             ->assertOk()
             ->assertSee('Toko Utama ICL');
 
-        $detail = $this->get('/products/kaos-polos-cotton-30s');
+        $detail = $this->get('http://127.0.0.1:8000/products/kaos-polos-cotton-30s');
         $detail
             ->assertOk()
             ->assertSee('og:title', false)
+            ->assertSee('og:image', false)
+            ->assertSee('http://127.0.0.1:8000/storage/products/', false)
             ->assertSee('application/ld+json', false)
+            ->assertDontSee('"image":null', false)
             ->assertSee('product-detail-workbench')
-            ->assertSee('Cotton Combed 30s');
+            ->assertSee('Cotton Combed 30s')
+            ->assertSee('91000')
+            ->assertSee('95000');
 
         $sitemap = $this->get('/sitemap.xml');
         $sitemap

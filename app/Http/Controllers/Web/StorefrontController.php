@@ -81,7 +81,7 @@ class StorefrontController extends Controller
     private function renderProductDetail(Request $request, string $productSlug, ?string $storeSlug): View
     {
         $product = $this->catalogService->getPublicProductDetail($productSlug, $storeSlug);
-        $detail = (new PublicProductDetailResource($product))->resolve($request);
+        $detail = (new PublicProductDetailResource($product))->toResponse($request)->getData(true);
 
         $canonicalUrl = $product->store->is_default
             ? route('products.show', $product->slug)
