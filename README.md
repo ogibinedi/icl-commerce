@@ -1,58 +1,120 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# ICL Commerce
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Platform e-commerce modular monolith berbasis **Laravel 13**, **MariaDB**, **Redis**, **Blade SSR + Vue 3**, dan **RESTful API `/api/v1`** (Laravel Sanctum). Dirancang untuk ritel Indonesia (mobile-first, stok atomik anti-overselling, fondasi multi-store sejak hari ke-1, dan skema atribut produk dinamis per kategori).
 
-## About Laravel
+Status repositori: **private (`proprietary`) selama tahap pengembangan & audit keamanan Fase 1–7**. Rencana rilis open-source menggunakan lisensi permisif (Apache 2.0 atau MIT) setelah Fase 7 selesai.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Fitur & Prinsip Arsitektur
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- **Arsitektur Berlapis Satu Arah:** `Middleware -> FormRequest -> Controller (Web / Api\V1) -> Service/Action -> RepositoryContract -> Model`. Logika bisnis dan transaksi database (`DB::transaction`) terpusat di lapisan `Service`.
+- **Unified RESTful API `/api/v1`:** Komponen interaktif Vue di web (cookie session + CSRF) dan aplikasi mobile masa depan (Bearer Token via Laravel Sanctum) memakai kontrak endpoint dan `JsonResource` yang sama.
+- **Multi-Store Ready dari Hari Ke-1:** Dukungan `stores`, `store_members`, `UNIQUE(store_id, sku)`, dan pemisahan `checkouts -> orders` per toko (v1 berjalan dengan 1 toko default dari seeder).
+- **Katalog Adaptif per Kategori:** Mendukung atribut varian dan spesifikasi dinamis (`categories`, `attributes`, `attribute_options`, `category_attributes`), prinsip minimal 1 varian per produk, serta slot `ProductType` (`physical`, `digital`, `preorder`).
+- **Keamanan & Konsistensi Transaksi:** Pagar database `CHECK (qty_reserved >= 0 AND qty_reserved <= qty_on_hand)` pada `inventories`, `FK RESTRICT` pada `order_items`, idempotency key pada `checkouts`, audit log status (`order_status_histories`), serta buku mutasi stok *append-only* (`stock_movements`).
+- **Standar UI & Kode:** Bootstrap 5.3 + Font Awesome 7.3.1 (`@fortawesome/fontawesome-free`) lewat Vite; kebijakan nol emoji di seluruh UI, kode, maupun komentar.
 
-## Learning Laravel
+---
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Prasyarat Minimum
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+- **PHP:** 8.3+ (dikembangkan dan diuji pada PHP `8.5.12`) dengan ekstensi `pdo_mysql`, `mbstring`, `openssl`, `gd` (dukungan WebP), `sodium`, `bcmath`, `intl`, `zip`, `redis`
+- **Composer:** 2.x (diuji pada `2.11.2`)
+- **Database:** MariaDB `12.3 LTS` atau `13.0` (InnoDB)
+- **Cache / Queue (opsional di lokal):** Redis `7.x+` (diuji pada `8.10.3`)
+- **Node.js & npm:** Node `20+` & npm `10+`
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+---
 
-## Agentic Development
+## Setup Lokal
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+1. Salin berkas environment dan sesuaikan kredensial database MariaDB serta Redis:
 
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```sh
+cp .env.example .env
+cp .env.example .env.testing
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+2. Pasang dependensi PHP dan buat `APP_KEY`:
 
-## Contributing
+```sh
+composer install
+php artisan key:generate
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+3. Siapkan database `icl_commerce` dan `icl_commerce_test` (`utf8mb4_unicode_ci`) di MariaDB, lalu jalankan migrasi dan seeder awal:
 
-## Code of Conduct
+```sh
+php artisan migrate --seed
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+4. Pasang dependensi frontend dan build aset Vite (Bootstrap 5.3, Font Awesome 7.3.1, Vue 3):
 
-## Security Vulnerabilities
+```sh
+npm install --ignore-scripts
+npm run build
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+5. Jalankan server pengembangan lokal (atau `npm run dev` di terminal terpisah):
 
-## License
+```sh
+php artisan serve
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+### Akun & Data Seeder Lokal
+
+`DatabaseSeeder` bersifat idempoten dan membuat 1 toko default (`toko-utama`), contoh kategori beserta atribut dinamis (`Kaos & Atasan`, `Laptop & Komputer`), serta 3 akun demo lokal (kata sandi default: `password`):
+
+- **Platform Super Admin:** `superadmin@icl-commerce.local`
+- **Pemilik Toko (`toko-utama`):** `owner@icl-commerce.local`
+- **Pembeli Demo:** `pembeli@icl-commerce.local`
+
+*(Hanya untuk lingkungan `local`/`testing`; ganti atau nonaktifkan seeder akun demo sebelum menuju produksi).*
+
+---
+
+## Pengujian & Audit Kualitas
+
+Seluruh tes PHPUnit berjalan langsung terhadap MariaDB (`icl_commerce_test`), bukan SQLite in-memory.
+
+```sh
+# Jalankan seluruh test suite (Unit, Feature, Concurrency)
+php artisan test
+
+# Cek standar format kode (Laravel Pint)
+./vendor/bin/pint --test
+
+# Audit kerentanan dependensi
+composer audit
+npm audit --omit=dev
+
+# Pindai rahasia pada riwayat git (membutuhkan gitleaks)
+gitleaks git --verbose
+```
+
+---
+
+## Struktur Ringkas Proyek
+
+```text
+app/
+├── Actions/                 Use-case orkestrasi kompleks
+├── Enums/                   OrderStatus, PaymentStatus, ProductType, StoreRole, ApiErrorCode
+├── Events/ & Listeners/     Efek samping asinkron
+├── Exceptions/              DomainException & error transaksi spesifik
+├── Http/
+│   ├── Controllers/Web/     Blade SSR controllers
+│   ├── Controllers/Api/V1/  RESTful API v1 controllers
+│   ├── Middleware/          ResolveGuestToken, ResolveStoreContext, EnsureStoreMember
+│   ├── Requests/            FormRequest validasi Web & API
+│   ├── Resources/V1/        JsonResource DTO
+│   └── Responses/           ApiResponse helper terstandar
+├── Models/                  Eloquent models ($fillable eksplisit)
+├── Policies/                Otorisasi kepemilikan & isolasi toko
+├── Repositories/            Contracts (interface) & Eloquent implementations
+├── Services/                Logika bisnis & transaksi database
+└── Support/                 Money, GuestToken, StoreContext, PhoneNormalizer
+```
+
+Lihat [PROGRESS.md](PROGRESS.md) untuk status milestone dan [CHANGELOG.md](CHANGELOG.md) untuk riwayat perubahan.

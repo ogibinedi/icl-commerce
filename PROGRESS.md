@@ -1,0 +1,60 @@
+# Progress & Milestone ICL Commerce
+
+Pelacakan status implementasi per fase pengembangan. Setiap fase hanya ditandai selesai setelah kriteria pengujian dan audit terpenuhi.
+
+## Ringkasan Fase
+
+| Fase | Judul | Status | Catatan |
+| --- | --- | --- | --- |
+| Fase 1 | Fondasi, Arsitektur, Skema Inti, Auth & CI | **Selesai** | Commit `87877d8`, `2030d25`, `51e98a9` + CI/Docs |
+| Fase 2 | Katalog Dinamis, Media WebP & SEO Storefront | Belum dimulai | - |
+| Fase 3 | Keranjang, Stok Atomik & Checkout (Gerbang Utama) | Belum dimulai | Gerbang wajib sebelum fase pembayaran |
+| Fase 4 | Pembayaran (Midtrans Snap & Transfer Manual) | Belum dimulai | Terblokir hingga Fase 3 hijau |
+| Fase 5 | Ongkir & Pengiriman (RajaOngkir Komerce) | Belum dimulai | - |
+| Fase 6 | Admin Toko, Audit Trail & Notifikasi Queue | Belum dimulai | - |
+| Fase 7 | Pengerasan, Audit Keamanan & Verifikasi Mobile-Ready | Belum dimulai | - |
+
+---
+
+## Detail Progress
+
+### Fase 1 — Fondasi, API Scaffolding & CI (`Selesai`)
+
+- [x] **1A — Inisialisasi Proyek & Stack:** Laravel 13 (`laravel/laravel` `v13.11.0`, `laravel/framework` `v13.42.0`), Laravel Sanctum (`v4.4.0`), koneksi MariaDB (`icl_commerce` & `icl_commerce_test`) + Redis, `phpunit.xml` terkonfigurasi untuk MariaDB + suite `Concurrency`, serta aset Vite (Vue `3.5`, Bootstrap `5.3`, Font Awesome `7.3.1`, Sass).
+- [x] **1B — Kerangka Arsitektur & DRY:** `config/commerce.php`, seluruh PHP Enum inti (termasuk state machine `OrderStatus`), `Money`/`GuestToken`/`StoreContext`, `DomainException`, `ApiResponse` + global API exception handler, rate limiters, kontrak 8 repository, dan middleware `ResolveGuestToken`, `ResolveStoreContext`, `EnsureStoreMember`.
+- [x] **1C — Skema Database, Seeders & Auth Terpadu:** Migrasi seluruh tabel inti (termasuk `CHECK` constraint pada `inventories` dan `FK RESTRICT` pada `order_items`), 23 Eloquent models dengan `$fillable` eksplisit, `EloquentStoreRepository`, `StorePolicy`, seeder idempoten (`StoreAndUserSeeder`, `CatalogTaxonomySeeder`), serta Auth Web + API `/api/v1/auth/*` & `/api/v1/me`.
+- [x] **Dokumentasi Awal & CI:** `README.md`, `PROGRESS.md`, `CHANGELOG.md`, dan workflow GitHub Actions `.github/workflows/ci.yml`.
+
+### Fase 2 — Katalog Dinamis, Media WebP & SEO Storefront (`Belum dimulai`)
+
+- [ ] CRUD kategori & skema atribut dinamis + CRUD produk, generator varian, penyesuaian stok awal, dan upload media WebP via queue.
+- [ ] Storefront Blade SSR (pencarian, filter atribut, detail produk mobile-first adaptif, meta tags, sitemap, schema markup).
+- [ ] Endpoint API publik `/api/v1/categories`, `/api/v1/stores/{slug}`, `/api/v1/products`, dan `/api/v1/products/{slug}` + Feature Tests.
+
+### Fase 3 — Keranjang, Stok Atomik & Checkout — Gerbang Utama (`Belum dimulai`)
+
+- [ ] Keranjang tamu (`X-Guest-Token` / cookie) + user login + *cart merge* saat login/register.
+- [ ] `InventoryRepository` atomik (`reserveStock`, `releaseReservedStock`, `deductShippedStock`, `adjustOnHandStock`) dengan canonical ordering `variant_id ASC`.
+- [ ] `CheckoutService` dengan `Idempotency-Key` + `request_hash`, pembuatan `checkouts -> orders`, `stock_movements`, `order_status_histories`, dan job pelepas reservasi kedaluwarsa.
+- [ ] 7 tes wajib konkurensi, idempotency, deadlock, kedaluwarsa, dan state transition hijau pada MariaDB.
+
+### Fase 4 — Pembayaran (`Belum dimulai`)
+
+- [ ] `PaymentGatewayInterface` + implementasi Midtrans Snap (`snap_token` + `redirect_url`) dan retry pembayaran per checkout.
+- [ ] Webhook Midtrans terverifikasi SHA-512, `lockForUpdate()`, dedup `payment_events`, dan validasi nominal presisi.
+- [ ] Alur Transfer Bank Manual (upload bukti ke disk private, status `AWAITING_VERIFICATION`, verifikasi admin).
+
+### Fase 5 — Ongkir & Pengiriman (`Belum dimulai`)
+
+- [ ] `ShippingGatewayInterface` (RajaOngkir Komerce API) berbasis `stores.origin_destination_code` dengan cache destinasi/tarif & kalkulasi berat aktual vs volumetrik.
+- [ ] Input resi admin toko (`PACKED -> SHIPPED` yang memotong `qty_on_hand` & `qty_reserved` secara atomik), pelacakan resi, dan job auto-complete `SHIPPED -> COMPLETED`.
+
+### Fase 6 — Admin Toko, Audit Trail & Notifikasi Queue (`Belum dimulai`)
+
+- [ ] Dashboard pesanan admin toko terisolasi `StorePolicy` & `store_members`.
+- [ ] Pengelolaan retur/refund, tampilan riwayat `order_status_histories`, serta email konfirmasi dan pembaruan status lewat queue worker.
+
+### Fase 7 — Pengerasan, Audit Keamanan & Verifikasi Mobile-Ready (`Belum dimulai`)
+
+- [ ] Review manual seluruh kode bagian kritis (stok, checkout, webhook, otorisasi toko).
+- [ ] Uji beban/konkurensi ulang, simulasi end-to-end klien mobile dengan Bearer Token, backup/log check, `composer audit`, `npm audit`, dan pemindaian rahasia riwayat git.
