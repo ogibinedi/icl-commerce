@@ -8,6 +8,8 @@ use App\Exceptions\InsufficientStockException;
 use App\Models\CatalogAttribute;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductAddonGroup;
+use App\Models\ProductAddonOption;
 use App\Models\ProductAttributeValue;
 use App\Models\ProductVariant;
 use App\Models\StockMovement;
@@ -55,6 +57,7 @@ class CatalogService
 
         $specValues = $this->validateAndPrepareSpecifications($category, $data['specifications'] ?? []);
         $preparedVariants = $this->validateAndPrepareVariants($storeId, $category, $data['variants'] ?? [], null);
+        $preparedAddons = $this->validateAndPrepareAddonGroups($storeId, $data['addon_groups'] ?? []);
 
         return DB::transaction(function () use (
             $storeId,
@@ -64,6 +67,7 @@ class CatalogService
             $slug,
             $specValues,
             $preparedVariants,
+            $preparedAddons,
             $actorId
         ): Product {
             $product = Product::query()->create([
@@ -84,6 +88,10 @@ class CatalogService
 
             foreach ($preparedVariants as $variantData) {
                 $this->createVariantWithInventory($product, $variantData, $actorId);
+            }
+
+            if ($preparedAddons !== []) {
+                $this->syncAddonGroups($product, $preparedAddons);
             }
 
             return $this->getStoreProductOrFail($storeId, $product->id);
@@ -119,6 +127,9 @@ class CatalogService
         $preparedVariants = array_key_exists('variants', $data)
             ? $this->validateAndPrepareVariants($product->store_id, $category, $data['variants'] ?? [], $product)
             : null;
+        $preparedAddons = array_key_exists('addon_groups', $data)
+            ? $this->validateAndPrepareAddonGroups($product->store_id, $data['addon_groups'] ?? [])
+            : null;
 
         return DB::transaction(function () use (
             $product,
@@ -128,6 +139,7 @@ class CatalogService
             $slug,
             $specValues,
             $preparedVariants,
+            $preparedAddons,
             $actorId
         ): Product {
             $product->fill([
@@ -150,6 +162,11 @@ class CatalogService
 
             if ($preparedVariants !== null) {
                 $this->syncProductVariants($product, $preparedVariants, $actorId);
+            }
+
+            if ($preparedAddons !== null) {
+                $product->addonGroups()->delete();
+                $this->syncAddonGroups($product, $preparedAddons);
             }
 
             return $this->getStoreProductOrFail($product->store_id, $product->id);
@@ -550,6 +567,108 @@ class CatalogService
                 'attribute_id' => $row['attribute_id'],
                 'option_id' => $row['option_id'],
             ]);
+        }
+    }
+
+    /**
+     * Validate standalone/modular add-on groups and verify linked variants belong to the store.
+     *
+     * @param  list<array<string, mixed>>  $groupsInput
+     * @return list<array<string, mixed>>
+     */
+    private function validateAndPrepareAddonGroups(int $storeId, array $groupsInput): array
+    {
+        if ($groupsInput === []) {
+            return [];
+        }
+
+        $linkedIds = [];
+        foreach ($groupsInput as $group) {
+            foreach ($group['options'] ?? [] as $option) {
+                if (! empty($option['linked_variant_id'])) {
+                    $linkedIds[] = (int) $option['linked_variant_id'];
+                }
+            }
+        }
+
+        $ownedVariantIds = $linkedIds !== []
+            ? ProductVariant::query()
+                ->where('store_id', $storeId)
+                ->whereIn('id', array_values(array_unique($linkedIds)))
+                ->pluck('id')
+                ->all()
+            : [];
+
+        $prepared = [];
+        foreach ($groupsInput as $gIndex => $group) {
+            $name = trim((string) ($group['name'] ?? ''));
+            $optionsInput = is_array($group['options'] ?? null) ? $group['options'] : [];
+            if ($name === '' || $optionsInput === []) {
+                throw ValidationException::withMessages([
+                    "addon_groups.$gIndex" => ['Setiap grup add-on wajib memiliki nama dan minimal 1 opsi.'],
+                ]);
+            }
+
+            $rawMode = (string) ($group['selection_mode'] ?? 'single');
+            $selectionMode = in_array($rawMode, ['single', 'multiple'], true)
+                ? $rawMode
+                : 'single';
+
+            $preparedOptions = [];
+            foreach ($optionsInput as $oIndex => $opt) {
+                $linkedVariantId = ! empty($opt['linked_variant_id']) ? (int) $opt['linked_variant_id'] : null;
+                if ($linkedVariantId !== null && ! in_array($linkedVariantId, $ownedVariantIds, true)) {
+                    throw ValidationException::withMessages([
+                        "addon_groups.$gIndex.options.$oIndex.linked_variant_id" => ['Varian komponen tertaut tidak ditemukan di toko ini.'],
+                    ]);
+                }
+
+                $cond = isset($opt['condition_label']) && is_string($opt['condition_label']) && trim($opt['condition_label']) !== ''
+                    ? trim($opt['condition_label'])
+                    : null;
+
+                $preparedOptions[] = [
+                    'linked_variant_id' => $linkedVariantId,
+                    'label' => trim((string) ($opt['label'] ?? '')),
+                    'condition_label' => $cond,
+                    'price' => max(0, (int) ($opt['price'] ?? 0)),
+                    'weight_grams' => max(0, (int) ($opt['weight_grams'] ?? 0)),
+                    'is_default' => (bool) ($opt['is_default'] ?? false),
+                    'is_active' => (bool) ($opt['is_active'] ?? true),
+                    'sort_order' => isset($opt['sort_order']) ? (int) $opt['sort_order'] : $oIndex,
+                ];
+            }
+
+            $prepared[] = [
+                'name' => $name,
+                'is_required' => (bool) ($group['is_required'] ?? false),
+                'selection_mode' => $selectionMode,
+                'sort_order' => isset($group['sort_order']) ? (int) $group['sort_order'] : $gIndex,
+                'options' => $preparedOptions,
+            ];
+        }
+
+        return $prepared;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $preparedGroups
+     */
+    private function syncAddonGroups(Product $product, array $preparedGroups): void
+    {
+        foreach ($preparedGroups as $groupData) {
+            $options = $groupData['options'];
+            unset($groupData['options']);
+
+            $group = ProductAddonGroup::query()->create(array_merge($groupData, [
+                'product_id' => $product->id,
+            ]));
+
+            foreach ($options as $optionData) {
+                ProductAddonOption::query()->create(array_merge($optionData, [
+                    'addon_group_id' => $group->id,
+                ]));
+            }
         }
     }
 }

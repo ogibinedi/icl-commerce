@@ -45,6 +45,7 @@ class PublicProductDetailResource extends JsonResource
                 ->values()),
             'variant_axes' => $this->buildVariantAxes(),
             'variants' => PublicProductVariantResource::collection($this->whenLoaded('variants')),
+            'addon_groups' => ProductAddonGroupResource::collection($this->whenLoaded('addonGroups')),
             'images' => ProductImageResource::collection($this->whenLoaded('images')),
         ];
     }

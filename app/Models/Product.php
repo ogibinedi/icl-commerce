@@ -64,4 +64,11 @@ class Product extends Model
     {
         return $this->hasMany(ProductImage::class)->orderBy('sort_order');
     }
+
+    public function addonGroups(): HasMany
+    {
+        return $this->hasMany(ProductAddonGroup::class)
+            ->orderBy('sort_order')
+            ->orderBy('id');
+    }
 }

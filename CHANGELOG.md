@@ -48,7 +48,15 @@ Semua perubahan penting pada proyek **ICL Commerce** dicatat di dokumen ini. For
 
 ### Fixed
 
-- **Storefront PDP Variant Selection, Media URL & SEO JSON-LD:**
+- **Storefront PDP Variant Selection, Media URL & SEO JSON-LD (`9352300`):**
   - Memperbaiki logika `selectOption()` dan `optionState()` di `ProductDetailWorkbench.vue` agar matriks varian sparse tidak kembali ke varian pertama saat memilih kombinasi ukuran/warna yang belum tersedia berpasangan.
   - Memperbaiki serialisasi `PublicProductDetailResource` di `StorefrontController::renderProductDetail()` sehingga `og:image` dan `image` Schema.org JSON-LD tidak bernilai `null`.
   - Menambahkan `App\Support\MediaUrl` untuk menghasilkan URL `/storage/...` mengikuti host HTTP aktif pada driver disk lokal `public` dan membedakan harga varian contoh di `DemoProductSeeder`.
+
+### Added (Lanjutan Fase 2)
+
+- **Varian Mix-and-Match Penuh, Custom Opsi Atribut & Grup Add-on Komponen Modular:**
+  - Migrasi tabel `product_addon_groups` dan `product_addon_options` beserta model `ProductAddonGroup` & `ProductAddonOption` yang mendukung opsi komponen berdiri sendiri (`RAM`, `SSD/HDD`, `Monitor`, jasa perakitan) dengan penanda kondisi (`Baru` / `Bekas` / `Cabutan`) dan opsional `linked_variant_id` untuk tautan stok real toko.
+  - Endpoint Store Admin `POST /api/v1/stores/{store}/admin/attributes/{attributeCode}/options` agar pengelola toko dapat menambah opsi baru secara idempoten dari Kelola Produk.
+  - Generator kombinasi mix-and-match otomatis (base + selisih harga/berat per opsi), input opsi custom inline, serta builder grup add-on modular di `StoreProductManager.vue` dan kalkulator total harga/berat/stok real-time di `ProductDetailWorkbench.vue`.
+  - Perluasan `CatalogTaxonomySeeder` (kategori `komponen-pc`, atribut filterable `condition`, opsi `ram`/`storage` lebih lengkap) dan `DemoProductSeeder` (kombinasi penuh Laptop & Kaos tanpa dikunci berpasangan, produk komponen satuan cabutan/bekas, serta `pc-barebone-workstation-i5`).

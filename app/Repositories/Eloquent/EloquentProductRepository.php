@@ -133,6 +133,8 @@ class EloquentProductRepository implements ProductRepositoryContract
                 'variants.inventory',
                 'variants.optionValues.attribute',
                 'variants.optionValues.option',
+                'addonGroups.options.linkedVariant.inventory',
+                'addonGroups.options.linkedVariant.product',
                 'images',
             ])
             ->first();
@@ -167,6 +169,9 @@ class EloquentProductRepository implements ProductRepositoryContract
                 ->where('is_active', true)
                 ->with(['inventory', 'optionValues.attribute', 'optionValues.option'])
                 ->orderBy('id'),
+            'addonGroups.options' => fn ($oq) => $oq
+                ->where('is_active', true)
+                ->with(['linkedVariant.inventory', 'linkedVariant.product']),
             'images',
         ])->first();
     }

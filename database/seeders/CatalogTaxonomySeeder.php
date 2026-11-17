@@ -42,6 +42,16 @@ class CatalogTaxonomySeeder extends Seeder
             ],
         );
 
+        $pcParts = Category::query()->updateOrCreate(
+            ['slug' => 'komponen-pc'],
+            [
+                'parent_id' => $electronics->id,
+                'name' => 'Komponen & Printilan PC',
+                'is_active' => true,
+                'sort_order' => 2,
+            ],
+        );
+
         $color = $this->upsertSelectAttribute('color', 'Warna', true, true, [
             'hitam' => 'Hitam',
             'putih' => 'Putih',
@@ -70,11 +80,21 @@ class CatalogTaxonomySeeder extends Seeder
             '8gb' => '8GB',
             '16gb' => '16GB',
             '32gb' => '32GB',
+            '64gb' => '64GB',
         ]);
 
         $storage = $this->upsertSelectAttribute('storage', 'Penyimpanan', true, true, [
+            '256gb-ssd' => '256GB SSD',
             '512gb-ssd' => '512GB SSD',
             '1tb-ssd' => '1TB SSD',
+            '1tb-hdd' => '1TB HDD',
+            '2tb-hdd' => '2TB HDD',
+        ]);
+
+        $condition = $this->upsertSelectAttribute('condition', 'Kondisi Unit', false, true, [
+            'baru' => 'Baru',
+            'bekas' => 'Bekas',
+            'cabutan' => 'Cabutan / Copotan',
         ]);
 
         $processor = CatalogAttribute::query()->updateOrCreate(
@@ -109,8 +129,16 @@ class CatalogTaxonomySeeder extends Seeder
             $ram->id => ['is_required' => true, 'sort_order' => 1],
             $storage->id => ['is_required' => true, 'sort_order' => 2],
             $color->id => ['is_required' => false, 'sort_order' => 3],
-            $processor->id => ['is_required' => true, 'sort_order' => 4],
-            $warranty->id => ['is_required' => false, 'sort_order' => 5],
+            $condition->id => ['is_required' => false, 'sort_order' => 4],
+            $processor->id => ['is_required' => true, 'sort_order' => 5],
+            $warranty->id => ['is_required' => false, 'sort_order' => 6],
+        ]);
+
+        $pcParts->attributes()->sync([
+            $condition->id => ['is_required' => false, 'sort_order' => 1],
+            $ram->id => ['is_required' => false, 'sort_order' => 2],
+            $storage->id => ['is_required' => false, 'sort_order' => 3],
+            $warranty->id => ['is_required' => false, 'sort_order' => 4],
         ]);
     }
 

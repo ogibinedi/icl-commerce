@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\Public\CategoryController as PublicCategoryController;
 use App\Http\Controllers\Api\V1\Public\ProductController as PublicProductController;
 use App\Http\Controllers\Api\V1\Public\StoreController as PublicStoreController;
+use App\Http\Controllers\Api\V1\StoreAdmin\AttributeOptionController as StoreAdminAttributeOptionController;
 use App\Http\Controllers\Api\V1\StoreAdmin\ProductController as StoreAdminProductController;
 use App\Http\Controllers\Api\V1\StoreAdmin\ProductImageController as StoreAdminProductImageController;
 use App\Http\Controllers\Api\V1\StoreAdmin\VariantStockController as StoreAdminVariantStockController;
@@ -74,4 +75,5 @@ Route::prefix('stores/{store}/admin')
         Route::delete('/products/{productId}/images/{imageId}', [StoreAdminProductImageController::class, 'destroy'])->name('products.images.destroy');
 
         Route::patch('/variants/{variantId}/stock', StoreAdminVariantStockController::class)->name('variants.stock.adjust');
+        Route::post('/attributes/{attributeCode}/options', StoreAdminAttributeOptionController::class)->name('attributes.options.store');
     });

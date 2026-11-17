@@ -29,11 +29,11 @@ Pelacakan status implementasi per fase pengembangan. Setiap fase hanya ditandai 
 
 - [x] **2A — Admin API & Pipeline Media WebP:** `EloquentProductRepository`, `EloquentInventoryRepository` (query atomik stok), `ProductPolicy`, `EnsureSuperAdmin`, `CategoryTaxonomyService`, `CatalogService`, `WebpImageProcessor` + `ProcessProductImageJob` + `ProductMediaService`, serta API `/api/v1/admin/*` dan `/api/v1/stores/{store}/admin/*`.
 - [x] **2B — REST API Publik Katalog:** `PublicCatalogService`, `PublicCatalogFilterRequest`, DTO ringan `PublicProductSummaryResource`, `PublicProductDetailResource` (`variant_axes`, `specifications`, `available_stock`), serta endpoint `/api/v1/categories`, `/api/v1/categories/{slug}/attributes`, `/api/v1/stores/{slug}`, `/api/v1/products`, dan `/api/v1/products/{slug}`.
-- [x] **2C — Storefront Blade SSR, Vue 3, SEO & Web Admin Produk:** `StorefrontController`, `SitemapController`, `StoreAdmin\ProductPageController`, komponen `x-product-card`, `ProductDetailWorkbench.vue` (pemilih varian dinamis, galeri WebP, sticky mobile CTA), `StoreProductManager.vue` (form dinamis kategori, stok, upload WebP), meta OpenGraph, Schema.org JSON-LD, `/sitemap.xml`, dan `DemoProductSeeder`.
+- [x] **2C — Storefront Blade SSR, Vue 3, SEO & Web Admin Produk:** `StorefrontController`, `SitemapController`, `StoreAdmin\ProductPageController`, komponen `x-product-card`, `ProductDetailWorkbench.vue` (pemilih varian mix-and-match, grup add-on komponen berdiri sendiri, galeri WebP, sticky mobile CTA), `StoreProductManager.vue` (generator kombinasi harga, penambahan opsi atribut custom, builder add-on tertaut stok SKU, upload WebP), meta OpenGraph, Schema.org JSON-LD, `/sitemap.xml`, dan `DemoProductSeeder`.
 
 ### Fase 3 — Keranjang, Stok Atomik & Checkout — Gerbang Utama (`Belum dimulai`)
 
-- [ ] Keranjang tamu (`X-Guest-Token` / cookie) + user login + *cart merge* saat login/register.
+- [ ] Keranjang tamu (`X-Guest-Token` / cookie) + user login + *cart merge* saat login/register (termasuk snapshot & tautan `linked_variant_id` untuk add-on modular di `cart_item_addons` & `order_item_addons`).
 - [ ] `InventoryRepository` atomik (`reserveStock`, `releaseReservedStock`, `deductShippedStock`, `adjustOnHandStock`) dengan canonical ordering `variant_id ASC`.
 - [ ] `CheckoutService` dengan `Idempotency-Key` + `request_hash`, pembuatan `checkouts -> orders`, `stock_movements`, `order_status_histories`, dan job pelepas reservasi kedaluwarsa.
 - [ ] 7 tes wajib konkurensi, idempotency, deadlock, kedaluwarsa, dan state transition hijau pada MariaDB.

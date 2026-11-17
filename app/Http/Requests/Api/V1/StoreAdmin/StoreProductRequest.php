@@ -3,11 +3,14 @@
 namespace App\Http\Requests\Api\V1\StoreAdmin;
 
 use App\Enums\ProductType;
+use App\Http\Requests\Api\V1\StoreAdmin\Concerns\HasAddonGroupRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreProductRequest extends FormRequest
 {
+    use HasAddonGroupRules;
+
     public function authorize(): bool
     {
         return true;
@@ -18,7 +21,7 @@ class StoreProductRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [
+        return array_merge([
             'category_id' => ['required', 'integer', 'exists:categories,id'],
             'product_type' => ['nullable', Rule::enum(ProductType::class)],
             'name' => ['required', 'string', 'max:200'],
@@ -37,6 +40,6 @@ class StoreProductRequest extends FormRequest
             'variants.*.initial_stock' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'variants.*.is_active' => ['nullable', 'boolean'],
             'variants.*.options' => ['nullable', 'array'],
-        ];
+        ], $this->addonGroupRules());
     }
 }

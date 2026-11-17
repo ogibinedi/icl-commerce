@@ -49,6 +49,26 @@ class StorefrontAndAdminWebTest extends TestCase
             ->assertSee('91000')
             ->assertSee('95000');
 
+        // Laptop product exposes full 2x2 independent combinations (not locked 2 pairs).
+        $this->get('/products/ultrabook-pro-14')
+            ->assertOk()
+            ->assertSee('12499000')
+            ->assertSee('13799000')
+            ->assertSee('14699000')
+            ->assertSee('15999000');
+
+        // Standalone parts and modular barebone PC work cleanly on SSR PDP & catalog.
+        $this->get('/products/pc-barebone-workstation-i5')
+            ->assertOk()
+            ->assertSee('4250000')
+            ->assertSee('RAM 16GB DDR4 3200MHz')
+            ->assertSee('HDD SATA 1TB');
+
+        $this->get('/catalog?category=komponen-pc')
+            ->assertOk()
+            ->assertSee('RAM DDR4 3200MHz Laptop')
+            ->assertSee('Internal Storage SSD NVMe');
+
         $sitemap = $this->get('/sitemap.xml');
         $sitemap
             ->assertOk()

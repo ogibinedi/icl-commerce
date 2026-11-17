@@ -10,6 +10,8 @@ const props = defineProps({
 });
 
 const selectedOptions = ref({});
+const selectedSingleAddons = ref({});
+const selectedMultiAddons = ref({});
 const activeImageIndex = ref(0);
 const qty = ref(1);
 const cartFeedback = ref('');
@@ -20,6 +22,29 @@ function initDefaultSelection() {
     if (preferred && preferred.options) {
         selectedOptions.value = { ...preferred.options };
     }
+
+    const singleMap = {};
+    const multiMap = {};
+    for (const group of props.product.addon_groups || []) {
+        const opts = group.options || [];
+        if (group.selection_mode === 'multiple') {
+            multiMap[group.id] = opts
+                .filter((o) => o.is_default && o.in_stock)
+                .map((o) => o.id);
+        } else {
+            const def = opts.find((o) => o.is_default && o.in_stock);
+            if (def) {
+                singleMap[group.id] = def.id;
+            } else if (group.is_required) {
+                const firstAvail = opts.find((o) => o.in_stock);
+                singleMap[group.id] = firstAvail ? firstAvail.id : null;
+            } else {
+                singleMap[group.id] = null;
+            }
+        }
+    }
+    selectedSingleAddons.value = singleMap;
+    selectedMultiAddons.value = multiMap;
 }
 
 initDefaultSelection();
@@ -43,6 +68,83 @@ const selectedVariant = computed(() => {
         ) || variants[0]
     );
 });
+
+const selectedAddonOptions = computed(() => {
+    const chosen = [];
+    for (const group of props.product.addon_groups || []) {
+        const opts = group.options || [];
+        if (group.selection_mode === 'multiple') {
+            const ids = selectedMultiAddons.value[group.id] || [];
+            for (const opt of opts) {
+                if (ids.includes(opt.id)) {
+                    chosen.push({ ...opt, groupName: group.name });
+                }
+            }
+        } else {
+            const activeId = selectedSingleAddons.value[group.id];
+            const found = opts.find((o) => o.id === activeId);
+            if (found) {
+                chosen.push({ ...found, groupName: group.name });
+            }
+        }
+    }
+    return chosen;
+});
+
+const addonPriceDelta = computed(() =>
+    selectedAddonOptions.value.reduce((sum, opt) => sum + Number(opt.price || 0), 0),
+);
+
+const addonWeightDelta = computed(() =>
+    selectedAddonOptions.value.reduce((sum, opt) => sum + Number(opt.weight_grams || 0), 0),
+);
+
+const unitTotalPrice = computed(() => {
+    const base = selectedVariant.value ? Number(selectedVariant.value.price) : Number(props.product.price_min || 0);
+    return base + addonPriceDelta.value;
+});
+
+const totalWeightGrams = computed(() => {
+    const baseWeight = Number(selectedVariant.value?.chargeable_weight_grams || 0);
+    return baseWeight + addonWeightDelta.value;
+});
+
+const maxOrderQty = computed(() => {
+    const limits = [];
+    if (selectedVariant.value) {
+        limits.push(Number(selectedVariant.value.available_stock || 0));
+    }
+    for (const opt of selectedAddonOptions.value) {
+        if (opt.linked_variant_id !== null && opt.available_stock !== null) {
+            limits.push(Number(opt.available_stock));
+        }
+    }
+    return limits.length > 0 ? Math.max(0, Math.min(...limits)) : 0;
+});
+
+const requiredAddonsSatisfied = computed(() => {
+    for (const group of props.product.addon_groups || []) {
+        if (!group.is_required) {
+            continue;
+        }
+        if (group.selection_mode === 'multiple') {
+            if ((selectedMultiAddons.value[group.id] || []).length === 0) {
+                return false;
+            }
+        } else if (!selectedSingleAddons.value[group.id]) {
+            return false;
+        }
+    }
+    return true;
+});
+
+const canPurchase = computed(
+    () =>
+        Boolean(selectedVariant.value && selectedVariant.value.in_stock)
+        && requiredAddonsSatisfied.value
+        && selectedAddonOptions.value.every((opt) => opt.in_stock)
+        && maxOrderQty.value > 0,
+);
 
 watch(
     selectedVariant,
@@ -115,7 +217,6 @@ function selectOption(axisCode, optionCode) {
         return;
     }
 
-    // Sparse variant matrix fallback: keep the user's chosen option and pick a real matching variant.
     const matchingAxisVariants = variants.filter((v) => v.options?.[axisCode] === optionCode);
     const bestMatch = matchingAxisVariants.find((v) => v.in_stock) || matchingAxisVariants[0];
 
@@ -130,11 +231,34 @@ function selectedOptionLabel(axis) {
     return opt ? opt.value : '-';
 }
 
+function selectSingleAddon(groupId, optionId) {
+    selectedSingleAddons.value = {
+        ...selectedSingleAddons.value,
+        [groupId]: optionId,
+    };
+    cartFeedback.value = '';
+}
+
+function toggleMultiAddon(groupId, optionId) {
+    const current = selectedMultiAddons.value[groupId] || [];
+    const next = current.includes(optionId)
+        ? current.filter((id) => id !== optionId)
+        : [...current, optionId];
+    selectedMultiAddons.value = {
+        ...selectedMultiAddons.value,
+        [groupId]: next,
+    };
+    cartFeedback.value = '';
+}
+
 function handleAddToCartPreview() {
-    if (!selectedVariant.value || !selectedVariant.value.in_stock) {
+    if (!canPurchase.value || !selectedVariant.value) {
         return;
     }
-    cartFeedback.value = `Varian ${selectedVariant.value.sku} (${qty.value} unit) siap ditambahkan saat modul keranjang diaktifkan di Fase 3.`;
+    const addonSummary = selectedAddonOptions.value.length > 0
+        ? ` + [${selectedAddonOptions.value.map((o) => o.label).join(', ')}]`
+        : '';
+    cartFeedback.value = `Konfigurasi ${selectedVariant.value.sku}${addonSummary} (${qty.value} unit, total ${formatIdr(unitTotalPrice.value * qty.value)}) siap ditambahkan saat modul keranjang diaktifkan di Fase 3.`;
 }
 </script>
 
@@ -197,8 +321,13 @@ function handleAddToCartPreview() {
 
                 <h1 class="h4 fw-bold mb-2">{{ product.name }}</h1>
 
-                <div class="fs-3 fw-bold text-primary tabular-nums mb-3">
-                    {{ formatIdr(selectedVariant ? selectedVariant.price : product.price_min) }}
+                <div class="d-flex flex-wrap align-items-baseline gap-2 mb-3">
+                    <div class="fs-3 fw-bold text-primary tabular-nums">
+                        {{ formatIdr(unitTotalPrice) }}
+                    </div>
+                    <div v-if="addonPriceDelta > 0" class="small text-secondary tabular-nums">
+                        (Unit dasar {{ formatIdr(selectedVariant ? selectedVariant.price : product.price_min) }} + tambahan {{ formatIdr(addonPriceDelta) }})
+                    </div>
                 </div>
 
                 <div v-if="selectedVariant" class="d-flex flex-wrap gap-3 small text-secondary mb-3 pb-3 border-bottom tabular-nums">
@@ -209,13 +338,13 @@ function handleAddToCartPreview() {
                     <span>
                         <i class="fa-solid fa-boxes-stacked me-1"></i>
                         Stok:
-                        <strong :class="selectedVariant.in_stock ? 'text-success' : 'text-danger'">
-                            {{ selectedVariant.in_stock ? `${selectedVariant.available_stock} tersedia` : 'Habis' }}
+                        <strong :class="maxOrderQty > 0 ? 'text-success' : 'text-danger'">
+                            {{ maxOrderQty > 0 ? `${maxOrderQty} tersedia` : 'Habis' }}
                         </strong>
                     </span>
                     <span v-if="product.requires_shipping">
                         <i class="fa-solid fa-weight-hanging me-1"></i>
-                        Berat kirim: <strong class="text-dark">{{ selectedVariant.chargeable_weight_grams }} g</strong>
+                        Berat kirim: <strong class="text-dark">{{ totalWeightGrams }} g</strong>
                     </span>
                 </div>
 
@@ -238,6 +367,8 @@ function handleAddToCartPreview() {
                                             ? 'btn-outline-secondary'
                                             : 'btn-outline-secondary opacity-50',
                                 ]"
+                                :style="!optionState(axis.code, opt.code).matchesOtherAxes && selectedOptions[axis.code] !== opt.code ? 'border-style: dashed;' : ''"
+                                :title="!optionState(axis.code, opt.code).matchesOtherAxes ? 'Kombinasi berpindah ke varian tersedia yang memakai opsi ini' : ''"
                                 :disabled="!optionState(axis.code, opt.code).exists"
                                 @click="selectOption(axis.code, opt.code)"
                             >
@@ -247,6 +378,95 @@ function handleAddToCartPreview() {
                                     class="ms-1 small"
                                 >(Habis)</span>
                             </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div v-if="product.addon_groups && product.addon_groups.length > 0" class="border-top pt-3 mb-3">
+                    <div
+                        v-for="group in product.addon_groups"
+                        :key="group.id"
+                        class="mb-3"
+                    >
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <div class="small fw-semibold text-dark">
+                                {{ group.name }}
+                            </div>
+                            <span class="badge text-bg-light border text-secondary">
+                                {{ group.is_required ? 'Wajib pilih' : 'Opsional' }}
+                            </span>
+                        </div>
+
+                        <div v-if="group.selection_mode !== 'multiple'" class="d-flex flex-wrap gap-2">
+                            <button
+                                v-if="!group.is_required"
+                                type="button"
+                                class="btn btn-sm"
+                                :class="selectedSingleAddons[group.id] === null ? 'btn-primary' : 'btn-outline-secondary'"
+                                @click="selectSingleAddon(group.id, null)"
+                            >
+                                Tanpa Tambahan (+Rp 0)
+                            </button>
+
+                            <button
+                                v-for="opt in group.options"
+                                :key="opt.id"
+                                type="button"
+                                class="btn btn-sm text-start"
+                                :class="[
+                                    selectedSingleAddons[group.id] === opt.id
+                                        ? 'btn-primary'
+                                        : opt.in_stock
+                                            ? 'btn-outline-secondary'
+                                            : 'btn-outline-secondary opacity-50',
+                                ]"
+                                :disabled="!opt.in_stock"
+                                @click="selectSingleAddon(group.id, opt.id)"
+                            >
+                                <span>{{ opt.label }}</span>
+                                <span
+                                    v-if="opt.condition_label"
+                                    class="badge ms-1"
+                                    :class="selectedSingleAddons[group.id] === opt.id ? 'text-bg-light text-dark' : 'text-bg-light border text-secondary'"
+                                >
+                                    {{ opt.condition_label }}
+                                </span>
+                                <span class="ms-1 tabular-nums fw-semibold">
+                                    {{ opt.price > 0 ? `+${formatIdr(opt.price)}` : '+Rp 0' }}
+                                </span>
+                                <span v-if="!opt.in_stock" class="ms-1 small">(Habis)</span>
+                            </button>
+                        </div>
+
+                        <div v-else class="d-flex flex-column gap-2">
+                            <label
+                                v-for="opt in group.options"
+                                :key="opt.id"
+                                class="border rounded px-3 py-2 d-flex align-items-center justify-content-between gap-2 small"
+                                :class="{
+                                    'border-primary bg-light': (selectedMultiAddons[group.id] || []).includes(opt.id),
+                                    'opacity-50': !opt.in_stock,
+                                }"
+                                style="cursor: pointer;"
+                            >
+                                <span class="d-flex align-items-center gap-2">
+                                    <input
+                                        type="checkbox"
+                                        class="form-check-input mt-0"
+                                        :disabled="!opt.in_stock"
+                                        :checked="(selectedMultiAddons[group.id] || []).includes(opt.id)"
+                                        @change="toggleMultiAddon(group.id, opt.id)"
+                                    />
+                                    <span class="fw-medium text-dark">{{ opt.label }}</span>
+                                    <span v-if="opt.condition_label" class="badge text-bg-light border text-secondary">
+                                        {{ opt.condition_label }}
+                                    </span>
+                                    <span v-if="!opt.in_stock" class="text-danger">(Habis)</span>
+                                </span>
+                                <span class="tabular-nums fw-semibold text-primary">
+                                    {{ opt.price > 0 ? `+${formatIdr(opt.price)}` : 'Gratis' }}
+                                </span>
+                            </label>
                         </div>
                     </div>
                 </div>
@@ -265,14 +485,14 @@ function handleAddToCartPreview() {
                             v-model.number="qty"
                             type="number"
                             min="1"
-                            :max="selectedVariant?.available_stock || 1"
+                            :max="maxOrderQty || 1"
                             class="form-control text-center tabular-nums"
                             aria-label="Jumlah"
                         />
                         <button
                             type="button"
                             class="btn btn-outline-secondary"
-                            :disabled="!selectedVariant || qty >= selectedVariant.available_stock"
+                            :disabled="!canPurchase || qty >= maxOrderQty"
                             @click="qty += 1"
                         >
                             <i class="fa-solid fa-plus"></i>
@@ -282,11 +502,11 @@ function handleAddToCartPreview() {
                     <button
                         type="button"
                         class="btn btn-primary px-4"
-                        :disabled="!selectedVariant || !selectedVariant.in_stock"
+                        :disabled="!canPurchase"
                         @click="handleAddToCartPreview"
                     >
                         <i class="fa-solid fa-cart-plus me-2"></i>
-                        {{ selectedVariant && selectedVariant.in_stock ? 'Tambah ke Keranjang' : 'Stok Habis' }}
+                        {{ canPurchase ? 'Tambah ke Keranjang' : 'Stok Habis' }}
                     </button>
                 </div>
 
@@ -326,19 +546,19 @@ function handleAddToCartPreview() {
     <div class="d-md-none fixed-bottom bg-white border-top px-3 py-2 sticky-mobile-cta">
         <div class="d-flex align-items-center justify-content-between gap-2">
             <div>
-                <div class="small text-secondary">Harga</div>
+                <div class="small text-secondary">Total Harga</div>
                 <div class="fw-bold text-primary tabular-nums">
-                    {{ formatIdr(selectedVariant ? selectedVariant.price : product.price_min) }}
+                    {{ formatIdr(unitTotalPrice) }}
                 </div>
             </div>
             <button
                 type="button"
                 class="btn btn-primary btn-sm px-3 py-2"
-                :disabled="!selectedVariant || !selectedVariant.in_stock"
+                :disabled="!canPurchase"
                 @click="handleAddToCartPreview"
             >
                 <i class="fa-solid fa-cart-plus me-1"></i>
-                {{ selectedVariant && selectedVariant.in_stock ? 'Tambah Keranjang' : 'Stok Habis' }}
+                {{ canPurchase ? 'Tambah Keranjang' : 'Stok Habis' }}
             </button>
         </div>
     </div>

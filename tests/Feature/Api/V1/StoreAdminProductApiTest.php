@@ -314,4 +314,121 @@ class StoreAdminProductApiTest extends TestCase
             ->assertStatus(403)
             ->assertJsonPath('error_code', ApiErrorCode::FORBIDDEN->value);
     }
+
+    public function test_store_admin_can_add_custom_attribute_options_and_modular_addon_groups(): void
+    {
+        $this->seed([StoreAndUserSeeder::class, CatalogTaxonomySeeder::class]);
+        $owner = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
+        $customer = User::query()->where('email', 'pembeli@icl-commerce.local')->firstOrFail();
+        $pcParts = Category::query()->where('slug', 'komponen-pc')->firstOrFail();
+
+        // Non-store member cannot add options to attributes.
+        Sanctum::actingAs($customer);
+        $this->postJson('/api/v1/stores/toko-utama/admin/attributes/ram/options', ['value' => '128GB'])
+            ->assertStatus(403)
+            ->assertJsonPath('error_code', ApiErrorCode::FORBIDDEN->value);
+
+        // Store owner can add new custom option idempotently.
+        Sanctum::actingAs($owner);
+        $this->postJson('/api/v1/stores/toko-utama/admin/attributes/ram/options', ['value' => '128GB'])
+            ->assertStatus(201)
+            ->assertJsonPath('data.code', '128gb')
+            ->assertJsonPath('data.value', '128GB');
+
+        $this->postJson('/api/v1/stores/toko-utama/admin/attributes/ram/options', ['value' => '128GB'])
+            ->assertOk()
+            ->assertJsonPath('data.code', '128gb');
+
+        // Standalone RAM product using custom option + standalone Barebone linking it as modular add-on.
+        $ramProduct = $this->postJson('/api/v1/stores/toko-utama/admin/products', [
+            'category_id' => $pcParts->id,
+            'name' => 'RAM Server 128GB ECC',
+            'specifications' => ['condition' => 'cabutan'],
+            'variants' => [
+                [
+                    'sku' => 'RAM-128-ECC',
+                    'price' => 2800000,
+                    'weight_grams' => 60,
+                    'initial_stock' => 3,
+                    'options' => ['ram' => '128gb'],
+                ],
+            ],
+        ])->assertStatus(201);
+
+        $linkedVariantId = $ramProduct->json('data.variants.0.id');
+
+        $barebone = $this->postJson('/api/v1/stores/toko-utama/admin/products', [
+            'category_id' => $pcParts->id,
+            'name' => 'Workstation Barebone Xeon',
+            'slug' => 'workstation-barebone-xeon',
+            'variants' => [
+                ['sku' => 'WS-XEON-BASE', 'price' => 6500000, 'weight_grams' => 5500, 'initial_stock' => 2],
+            ],
+            'addon_groups' => [
+                [
+                    'name' => 'Pilih RAM (Opsional)',
+                    'is_required' => false,
+                    'selection_mode' => 'single',
+                    'options' => [
+                        [
+                            'label' => 'RAM 128GB ECC Cabutan',
+                            'condition_label' => 'Cabutan',
+                            'price' => 2800000,
+                            'weight_grams' => 60,
+                            'linked_variant_id' => $linkedVariantId,
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+
+        $barebone
+            ->assertStatus(201)
+            ->assertJsonPath('data.addon_groups.0.name', 'Pilih RAM (Opsional)')
+            ->assertJsonPath('data.addon_groups.0.options.0.linked_sku', 'RAM-128-ECC')
+            ->assertJsonPath('data.addon_groups.0.options.0.available_stock', 3);
+
+        // Public catalog exposes safe availability and hides internal inventory columns.
+        $publicDetail = $this->getJson('/api/v1/products/workstation-barebone-xeon')
+            ->assertOk()
+            ->assertJsonPath('data.addon_groups.0.options.0.in_stock', true)
+            ->assertJsonPath('data.addon_groups.0.options.0.available_stock', 3);
+
+        $raw = $publicDetail->getContent();
+        $this->assertStringNotContainsString('qty_on_hand', $raw);
+        $this->assertStringNotContainsString('qty_reserved', $raw);
+
+        // Cross-store IDOR guard: linking a variant owned by another store must fail validation (422).
+        $otherStore = Store::query()->create([
+            'name' => 'Toko Luar',
+            'slug' => 'toko-luar',
+            'status' => StoreStatus::ACTIVE,
+            'origin_destination_code' => '23',
+        ]);
+        $otherOwner = User::factory()->create();
+        StoreMember::query()->create([
+            'store_id' => $otherStore->id,
+            'user_id' => $otherOwner->id,
+            'role' => StoreRole::OWNER,
+            'is_active' => true,
+        ]);
+        Sanctum::actingAs($otherOwner);
+        $this->postJson('/api/v1/stores/toko-luar/admin/products', [
+            'category_id' => $pcParts->id,
+            'name' => 'Produk Penyerang',
+            'variants' => [
+                ['sku' => 'ATK-01', 'price' => 100000, 'weight_grams' => 100, 'initial_stock' => 1],
+            ],
+            'addon_groups' => [
+                [
+                    'name' => 'RAM Curian',
+                    'options' => [
+                        ['label' => 'Test', 'price' => 1000, 'linked_variant_id' => $linkedVariantId],
+                    ],
+                ],
+            ],
+        ])
+            ->assertStatus(422)
+            ->assertJsonPath('error_code', ApiErrorCode::VALIDATION_ERROR->value);
+    }
 }

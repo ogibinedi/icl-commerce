@@ -37,6 +37,7 @@ class AdminProductResource extends JsonResource
                 ])
                 ->values()),
             'variants' => ProductVariantResource::collection($this->whenLoaded('variants')),
+            'addon_groups' => ProductAddonGroupResource::collection($this->whenLoaded('addonGroups')),
             'images' => ProductImageResource::collection($this->whenLoaded('images')),
             'created_at' => $this->created_at?->utc()->toIso8601ZuluString(),
             'updated_at' => $this->updated_at?->utc()->toIso8601ZuluString(),

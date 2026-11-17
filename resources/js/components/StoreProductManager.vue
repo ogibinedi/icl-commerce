@@ -18,6 +18,7 @@ const props = defineProps({
     },
 });
 
+const localCategories = ref(JSON.parse(JSON.stringify(props.categories || [])));
 const products = ref([]);
 const loading = ref(false);
 const search = ref('');
@@ -28,6 +29,17 @@ const showForm = ref(false);
 const editingProductId = ref(null);
 const saving = ref(false);
 const formError = ref('');
+
+const showMatrixGenerator = ref(false);
+const matrixBase = ref({
+    skuPrefix: '',
+    basePrice: 0,
+    baseWeight: 200,
+    initialStock: 5,
+});
+const matrixSelection = ref({});
+const newOptionInput = ref({});
+const addingOptionCode = ref('');
 
 const stockTarget = ref(null);
 const stockDelta = ref(1);
@@ -42,7 +54,7 @@ const imageUploading = ref(false);
 
 const flatCategories = computed(() => {
     const out = [];
-    for (const root of props.categories) {
+    for (const root of localCategories.value) {
         out.push(root);
         if (Array.isArray(root.children)) {
             for (const child of root.children) {
@@ -72,6 +84,7 @@ function defaultFormState() {
                 options: {},
             },
         ],
+        addon_groups: [],
     };
 }
 
@@ -89,6 +102,26 @@ const variantAttributes = computed(() =>
     (selectedCategory.value?.attributes || []).filter((a) => a.is_variant),
 );
 
+const linkableStoreVariants = computed(() => {
+    const list = [];
+    for (const prod of products.value) {
+        if (editingProductId.value && prod.id === editingProductId.value) {
+            continue;
+        }
+        for (const v of prod.variants || []) {
+            list.push({
+                id: v.id,
+                sku: v.sku,
+                price: v.price,
+                weight_grams: v.weight_grams,
+                qty_available: v.inventory?.qty_available ?? 0,
+                label: `${prod.name} - ${v.sku} (${formatIdr(v.price)}, stok ${v.inventory?.qty_available ?? 0})`,
+            });
+        }
+    }
+    return list;
+});
+
 function setNotice(message, type = 'success') {
     alertMessage.value = message;
     alertType.value = type;
@@ -97,7 +130,7 @@ function setNotice(message, type = 'success') {
 async function fetchProducts() {
     loading.value = true;
     try {
-        const params = new URLSearchParams();
+        const params = new URLSearchParams({ per_page: '50' });
         if (search.value.trim()) {
             params.set('search', search.value.trim());
         }
@@ -110,10 +143,27 @@ async function fetchProducts() {
     }
 }
 
+function resetMatrixBuilder() {
+    matrixSelection.value = {};
+    const slugPart = (form.value.name || 'PRD')
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 12);
+    matrixBase.value = {
+        skuPrefix: slugPart || 'ICL',
+        basePrice: Number(form.value.variants[0]?.price || 0),
+        baseWeight: Number(form.value.variants[0]?.weight_grams || 200),
+        initialStock: 5,
+    };
+}
+
 function openCreateForm() {
     editingProductId.value = null;
     formError.value = '';
     form.value = defaultFormState();
+    showMatrixGenerator.value = false;
+    resetMatrixBuilder();
     showForm.value = true;
 }
 
@@ -153,6 +203,19 @@ async function openEditForm(productId) {
             };
         });
 
+        const mappedAddons = (p.addon_groups || []).map((g) => ({
+            name: g.name,
+            is_required: Boolean(g.is_required),
+            selection_mode: g.selection_mode || 'single',
+            options: (g.options || []).map((o) => ({
+                label: o.label,
+                condition_label: o.condition_label || '',
+                price: Number(o.price || 0),
+                weight_grams: Number(o.weight_grams || 0),
+                linked_variant_id: o.linked_variant_id || null,
+            })),
+        }));
+
         form.value = {
             category_id: p.category?.id || '',
             product_type: p.product_type || 'physical',
@@ -161,10 +224,171 @@ async function openEditForm(productId) {
             is_active: Boolean(p.is_active),
             specifications: specsMap,
             variants: mappedVariants.length > 0 ? mappedVariants : defaultFormState().variants,
+            addon_groups: mappedAddons,
         };
+        showMatrixGenerator.value = false;
+        resetMatrixBuilder();
         showForm.value = true;
     } catch (err) {
         setNotice(err.message, 'danger');
+    }
+}
+
+function getMatrixOptionEntry(attrCode, optCode) {
+    if (!matrixSelection.value[attrCode]) {
+        matrixSelection.value[attrCode] = {};
+    }
+    if (!matrixSelection.value[attrCode][optCode]) {
+        matrixSelection.value[attrCode][optCode] = {
+            enabled: false,
+            priceDelta: 0,
+            weightDelta: 0,
+        };
+    }
+    return matrixSelection.value[attrCode][optCode];
+}
+
+function variantSignature(optionsMap) {
+    return Object.entries(optionsMap || {})
+        .filter(([, val]) => val !== '' && val !== null && val !== undefined)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => `${k}:${v}`)
+        .join('|');
+}
+
+function generateVariantMatrix() {
+    formError.value = '';
+    const activeAxes = [];
+
+    for (const attr of variantAttributes.value) {
+        const chosen = [];
+        for (const opt of attr.options || []) {
+            const entry = getMatrixOptionEntry(attr.code, opt.code);
+            if (entry.enabled) {
+                chosen.push({
+                    attrCode: attr.code,
+                    optCode: opt.code,
+                    priceDelta: Number(entry.priceDelta || 0),
+                    weightDelta: Number(entry.weightDelta || 0),
+                });
+            }
+        }
+        if (chosen.length > 0) {
+            activeAxes.push(chosen);
+        }
+    }
+
+    if (activeAxes.length === 0) {
+        formError.value = 'Centang minimal satu opsi atribut pada generator untuk membuat kombinasi.';
+        return;
+    }
+
+    let combos = [[]];
+    for (const axisChoices of activeAxes) {
+        const next = [];
+        for (const prev of combos) {
+            for (const choice of axisChoices) {
+                next.push([...prev, choice]);
+            }
+        }
+        combos = next;
+    }
+
+    const onlyBlankPlaceholder =
+        form.value.variants.length === 1
+        && !form.value.variants[0].id
+        && String(form.value.variants[0].sku || '').trim() === ''
+        && Number(form.value.variants[0].price || 0) === 0;
+
+    if (onlyBlankPlaceholder) {
+        form.value.variants = [];
+    }
+
+    const existingSigs = new Set(form.value.variants.map((v) => variantSignature(v.options)));
+    const existingSkus = new Set(form.value.variants.map((v) => String(v.sku || '').toUpperCase()));
+    const prefix = (matrixBase.value.skuPrefix || 'ICL')
+        .toUpperCase()
+        .replace(/[^A-Z0-9-]+/g, '-');
+
+    let added = 0;
+    for (const combo of combos) {
+        const optionsMap = {};
+        let price = Number(matrixBase.value.basePrice || 0);
+        let weight = Number(matrixBase.value.baseWeight || 0);
+        const skuParts = [prefix];
+
+        for (const item of combo) {
+            optionsMap[item.attrCode] = item.optCode;
+            price += item.priceDelta;
+            weight += item.weightDelta;
+            skuParts.push(item.optCode.toUpperCase().replace(/[^A-Z0-9]/g, ''));
+        }
+
+        const sig = variantSignature(optionsMap);
+        if (existingSigs.has(sig)) {
+            continue;
+        }
+
+        let sku = skuParts.join('-');
+        let suffix = 2;
+        while (existingSkus.has(sku)) {
+            sku = `${skuParts.join('-')}-${suffix++}`;
+        }
+
+        existingSigs.add(sig);
+        existingSkus.add(sku);
+        form.value.variants.push({
+            id: null,
+            sku,
+            price: Math.max(0, price),
+            weight_grams: Math.max(0, weight),
+            initial_stock: Math.max(0, Number(matrixBase.value.initialStock || 0)),
+            options: optionsMap,
+        });
+        added += 1;
+    }
+
+    setNotice(added > 0 ? `${added} kombinasi varian mix-and-match dibuat.` : 'Semua kombinasi tersebut sudah ada.');
+}
+
+async function createAttributeOption(attributeCode) {
+    const rawValue = String(newOptionInput.value[attributeCode] || '').trim();
+    if (!rawValue) {
+        return;
+    }
+
+    addingOptionCode.value = attributeCode;
+    formError.value = '';
+    try {
+        const res = await apiFetch(`${props.apiBaseUrl}/attributes/${attributeCode}/options`, {
+            method: 'POST',
+            body: JSON.stringify({ value: rawValue }),
+        });
+        const newOpt = res.data;
+
+        // Append newly created option across all matching attributes in the local category tree.
+        const attachOption = (categoriesList) => {
+            for (const cat of categoriesList) {
+                for (const attr of cat.attributes || []) {
+                    if (attr.code === attributeCode) {
+                        attr.options = attr.options || [];
+                        if (!attr.options.some((o) => o.code === newOpt.code)) {
+                            attr.options.push(newOpt);
+                        }
+                    }
+                }
+                if (Array.isArray(cat.children)) {
+                    attachOption(cat.children);
+                }
+            }
+        };
+        attachOption(localCategories.value);
+        newOptionInput.value[attributeCode] = '';
+        setNotice(`Opsi "${newOpt.value}" ditambahkan ke atribut.`);
+    } catch (err) {
+        formError.value = err.message;
+    } finally {
+        addingOptionCode.value = '';
     }
 }
 
@@ -184,6 +408,62 @@ function removeVariantRow(idx) {
         return;
     }
     form.value.variants.splice(idx, 1);
+}
+
+function addAddonGroup() {
+    form.value.addon_groups.push({
+        name: '',
+        is_required: false,
+        selection_mode: 'single',
+        options: [
+            {
+                label: '',
+                condition_label: '',
+                price: 0,
+                weight_grams: 0,
+                linked_variant_id: null,
+            },
+        ],
+    });
+}
+
+function removeAddonGroup(gIdx) {
+    form.value.addon_groups.splice(gIdx, 1);
+}
+
+function addAddonOption(gIdx) {
+    form.value.addon_groups[gIdx].options.push({
+        label: '',
+        condition_label: '',
+        price: 0,
+        weight_grams: 0,
+        linked_variant_id: null,
+    });
+}
+
+function removeAddonOption(gIdx, oIdx) {
+    if (form.value.addon_groups[gIdx].options.length <= 1) {
+        return;
+    }
+    form.value.addon_groups[gIdx].options.splice(oIdx, 1);
+}
+
+function onSelectLinkedVariant(option) {
+    if (!option.linked_variant_id) {
+        return;
+    }
+    const found = linkableStoreVariants.value.find((v) => v.id === Number(option.linked_variant_id));
+    if (found) {
+        if (!option.label) {
+            option.label = found.label.split(' (')[0];
+        }
+        if (Number(option.price) === 0) {
+            option.price = found.price;
+        }
+        if (Number(option.weight_grams) === 0) {
+            option.weight_grams = found.weight_grams;
+        }
+    }
 }
 
 async function submitProduct() {
@@ -389,11 +669,104 @@ onMounted(fetchProducts);
                 </div>
 
                 <div class="border-top pt-3 mb-3">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                         <div class="small fw-bold">Daftar Varian & SKU</div>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" @click="addVariantRow">
-                            <i class="fa-solid fa-plus me-1"></i>
-                            Tambah Varian
+                        <div class="d-flex gap-2">
+                            <button
+                                v-if="variantAttributes.length > 0"
+                                type="button"
+                                class="btn btn-outline-primary btn-sm"
+                                @click="showMatrixGenerator = !showMatrixGenerator"
+                            >
+                                <i class="fa-solid fa-table-cells me-1"></i>
+                                {{ showMatrixGenerator ? 'Tutup Generator Kombinasi' : 'Generator Kombinasi & Custom Opsi' }}
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" @click="addVariantRow">
+                                <i class="fa-solid fa-plus me-1"></i>
+                                Tambah Varian Manual
+                            </button>
+                        </div>
+                    </div>
+
+                    <div v-if="showMatrixGenerator && variantAttributes.length > 0" class="border rounded p-3 mb-3 bg-light">
+                        <div class="small fw-semibold mb-2">
+                            Buat Kombinasi Mix-and-Match Otomatis & Tambah Opsi Atribut Baru
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small mb-1">Prefix SKU</label>
+                                <input v-model="matrixBase.skuPrefix" type="text" class="form-control form-control-sm" placeholder="ICL-PC" />
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small mb-1">Harga Dasar (Rp)</label>
+                                <input v-model.number="matrixBase.basePrice" type="number" min="0" class="form-control form-control-sm tabular-nums" />
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small mb-1">Berat Dasar (g)</label>
+                                <input v-model.number="matrixBase.baseWeight" type="number" min="0" class="form-control form-control-sm tabular-nums" />
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small mb-1">Stok Awal / Varian</label>
+                                <input v-model.number="matrixBase.initialStock" type="number" min="0" class="form-control form-control-sm tabular-nums" />
+                            </div>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div v-for="va in variantAttributes" :key="va.code" class="col-12 col-md-6">
+                                <div class="bg-white border rounded p-2">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <span class="small fw-semibold">{{ va.name }}</span>
+                                        <span class="small text-secondary">+Harga / +Berat opsional</span>
+                                    </div>
+                                    <div v-for="opt in va.options || []" :key="opt.code" class="d-flex align-items-center gap-2 mb-1">
+                                        <input
+                                            v-model="getMatrixOptionEntry(va.code, opt.code).enabled"
+                                            type="checkbox"
+                                            class="form-check-input mt-0"
+                                            :id="`mx-${va.code}-${opt.code}`"
+                                        />
+                                        <label class="small flex-grow-1" :for="`mx-${va.code}-${opt.code}`">{{ opt.value }}</label>
+                                        <input
+                                            v-model.number="getMatrixOptionEntry(va.code, opt.code).priceDelta"
+                                            type="number"
+                                            class="form-control form-control-sm tabular-nums"
+                                            style="width: 110px;"
+                                            placeholder="+Rp"
+                                            title="Selisih harga (Rp)"
+                                        />
+                                        <input
+                                            v-model.number="getMatrixOptionEntry(va.code, opt.code).weightDelta"
+                                            type="number"
+                                            class="form-control form-control-sm tabular-nums"
+                                            style="width: 78px;"
+                                            placeholder="+g"
+                                            title="Selisih berat (g)"
+                                        />
+                                    </div>
+
+                                    <div class="input-group input-group-sm mt-2">
+                                        <input
+                                            v-model="newOptionInput[va.code]"
+                                            type="text"
+                                            class="form-control"
+                                            :placeholder="`Tambah opsi ${va.name} (mis. baru)...`"
+                                        />
+                                        <button
+                                            type="button"
+                                            class="btn btn-outline-secondary"
+                                            :disabled="addingOptionCode === va.code || !newOptionInput[va.code]"
+                                            @click="createAttributeOption(va.code)"
+                                        >
+                                            {{ addingOptionCode === va.code ? '...' : '+ Opsi' }}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="button" class="btn btn-primary btn-sm" @click="generateVariantMatrix">
+                            <i class="fa-solid fa-wand-magic-sparkles me-1"></i>
+                            Generate Kombinasi Varian
                         </button>
                     </div>
 
@@ -435,6 +808,96 @@ onMounted(fetchProducts);
                                 </button>
                             </div>
                         </div>
+                    </div>
+                </div>
+
+                <div class="border-top pt-3 mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div>
+                            <div class="small fw-bold">Komponen & Add-on Berdiri Sendiri (Opsional)</div>
+                            <div class="small text-secondary">
+                                Cocok untuk paket PC barebone / custom rakitan dengan pilihan RAM, SSD/HDD, atau Monitor terpisah.
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" @click="addAddonGroup">
+                            <i class="fa-solid fa-plus me-1"></i>
+                            Tambah Grup Add-on
+                        </button>
+                    </div>
+
+                    <div v-for="(group, gIdx) in form.addon_groups" :key="gIdx" class="border rounded p-3 mb-2 bg-light">
+                        <div class="row g-2 align-items-end mb-2">
+                            <div class="col-12 col-md-5">
+                                <label class="form-label small mb-1">Nama Grup Komponen</label>
+                                <input v-model="group.name" type="text" class="form-control form-control-sm" placeholder="mis. Pilih RAM Tambahan" required />
+                            </div>
+                            <div class="col-6 col-md-3">
+                                <label class="form-label small mb-1">Mode Pilihan</label>
+                                <select v-model="group.selection_mode" class="form-select form-select-sm">
+                                    <option value="single">Pilih Satu (Single)</option>
+                                    <option value="multiple">Pilih Banyak (Checkbox)</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <div class="form-check">
+                                    <input :id="`addon-req-${gIdx}`" v-model="group.is_required" type="checkbox" class="form-check-input" />
+                                    <label :for="`addon-req-${gIdx}`" class="form-check-label small">Wajib pilih</label>
+                                </div>
+                            </div>
+                            <div class="col-12 col-md-2 text-end">
+                                <button type="button" class="btn btn-sm btn-outline-danger" @click="removeAddonGroup(gIdx)">
+                                    Hapus Grup
+                                </button>
+                            </div>
+                        </div>
+
+                        <div v-for="(opt, oIdx) in group.options" :key="oIdx" class="row g-2 align-items-end bg-white border rounded p-2 mb-1">
+                            <div class="col-12 col-md-3">
+                                <label class="form-label small mb-1">Label Opsi</label>
+                                <input v-model="opt.label" type="text" class="form-control form-control-sm" placeholder="mis. RAM 16GB DDR4" required />
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small mb-1">Kondisi</label>
+                                <select v-model="opt.condition_label" class="form-select form-select-sm">
+                                    <option value="">-</option>
+                                    <option value="Baru">Baru</option>
+                                    <option value="Bekas">Bekas</option>
+                                    <option value="Cabutan">Cabutan</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label small mb-1">+Harga (Rp)</label>
+                                <input v-model.number="opt.price" type="number" min="0" class="form-control form-control-sm tabular-nums" required />
+                            </div>
+                            <div class="col-6 col-md-1">
+                                <label class="form-label small mb-1">+Berat(g)</label>
+                                <input v-model.number="opt.weight_grams" type="number" min="0" class="form-control form-control-sm tabular-nums" />
+                            </div>
+                            <div class="col-12 col-md-3">
+                                <label class="form-label small mb-1">Tautkan Stok SKU Toko (Opsional)</label>
+                                <select v-model="opt.linked_variant_id" class="form-select form-select-sm" @change="onSelectLinkedVariant(opt)">
+                                    <option :value="null">Mandiri (tanpa tautan SKU)</option>
+                                    <option v-for="sv in linkableStoreVariants" :key="sv.id" :value="sv.id">
+                                        {{ sv.label }}
+                                    </option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-1 text-end">
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-danger"
+                                    :disabled="group.options.length <= 1"
+                                    @click="removeAddonOption(gIdx, oIdx)"
+                                >
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <button type="button" class="btn btn-sm btn-outline-secondary mt-1" @click="addAddonOption(gIdx)">
+                            <i class="fa-solid fa-plus me-1"></i>
+                            Tambah Opsi Komponen
+                        </button>
                     </div>
                 </div>
 

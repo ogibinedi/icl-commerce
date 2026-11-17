@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\AttributeInputType;
 use App\Models\AttributeOption;
 use App\Models\CatalogAttribute;
 use App\Models\Category;
@@ -134,6 +135,56 @@ class CategoryTaxonomyService
         });
 
         return $category->load('attributes.options');
+    }
+
+    /**
+     * Add a new option to an existing select attribute idempotently for store catalog customization.
+     */
+    public function addAttributeOption(string $attributeCode, string $value, ?string $explicitCode = null): AttributeOption
+    {
+        $attribute = CatalogAttribute::query()
+            ->where('code', strtolower(trim($attributeCode)))
+            ->first();
+
+        if ($attribute === null) {
+            abort(404, 'Atribut tidak ditemukan.');
+        }
+
+        if ($attribute->input_type !== AttributeInputType::SELECT) {
+            throw ValidationException::withMessages([
+                'attribute' => ['Hanya atribut bertipe pilihan (select) yang mendukung penambahan opsi.'],
+            ]);
+        }
+
+        $cleanValue = trim($value);
+        $resolvedCode = Str::slug($explicitCode !== null && trim($explicitCode) !== '' ? $explicitCode : $cleanValue);
+        if ($cleanValue === '' || $resolvedCode === '') {
+            throw ValidationException::withMessages([
+                'value' => ['Nilai opsi atribut wajib diisi dan mengandung karakter valid.'],
+            ]);
+        }
+
+        return DB::transaction(function () use ($attribute, $resolvedCode, $cleanValue): AttributeOption {
+            $existing = AttributeOption::query()
+                ->where('attribute_id', $attribute->id)
+                ->where('code', $resolvedCode)
+                ->first();
+
+            if ($existing !== null) {
+                return $existing;
+            }
+
+            $nextOrder = (int) AttributeOption::query()
+                ->where('attribute_id', $attribute->id)
+                ->max('sort_order') + 1;
+
+            return AttributeOption::query()->create([
+                'attribute_id' => $attribute->id,
+                'code' => $resolvedCode,
+                'value' => $cleanValue,
+                'sort_order' => $nextOrder,
+            ]);
+        });
     }
 
     private function resolveUniqueCategorySlug(string $source): string

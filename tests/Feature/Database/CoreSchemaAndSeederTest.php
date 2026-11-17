@@ -32,20 +32,20 @@ class CoreSchemaAndSeederTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         $this->assertDatabaseCount('stores', 1);
-        $this->assertDatabaseCount('categories', 4);
-        $this->assertDatabaseCount('attributes', 7);
+        $this->assertDatabaseCount('categories', 5);
+        $this->assertDatabaseCount('attributes', 8);
         $this->assertDatabaseCount('users', 3);
         $this->assertDatabaseCount('store_members', 1);
-        $this->assertDatabaseCount('products', 4);
+        $this->assertDatabaseCount('products', 8);
 
         $store = Store::query()->where('is_default', true)->firstOrFail();
         $this->assertSame('toko-utama', $store->slug);
 
         $laptopCategory = Category::query()->where('slug', 'laptop-komputer')->firstOrFail();
-        $this->assertCount(5, $laptopCategory->attributes);
+        $this->assertCount(6, $laptopCategory->attributes);
 
         $ram = CatalogAttribute::query()->where('code', 'ram')->firstOrFail();
-        $this->assertCount(3, $ram->options);
+        $this->assertCount(4, $ram->options);
     }
 
     public function test_eloquent_store_repository_and_store_policy_enforce_membership(): void

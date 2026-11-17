@@ -6,6 +6,7 @@ use App\Enums\ProductType;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductImage;
+use App\Models\ProductVariant;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\CatalogService;
@@ -26,9 +27,10 @@ class DemoProductSeeder extends Seeder
 
         $tops = Category::query()->where('slug', 'kaos-atasan')->first();
         $laptops = Category::query()->where('slug', 'laptop-komputer')->first();
+        $pcParts = Category::query()->where('slug', 'komponen-pc')->first();
         $electronics = Category::query()->where('slug', 'elektronik')->first();
 
-        if ($tops === null || $laptops === null || $electronics === null) {
+        if ($tops === null || $laptops === null || $electronics === null || $pcParts === null) {
             return;
         }
 
@@ -40,42 +42,21 @@ class DemoProductSeeder extends Seeder
                     'product_type' => ProductType::PHYSICAL->value,
                     'name' => 'Kaos Polos Premium Cotton Combed 30s',
                     'slug' => 'kaos-polos-cotton-30s',
-                    'description' => 'Kaos harian berbahan 100% katun combed 30s yang adem, menyerap keringat, dan jahitan rantai rapi untuk pemakaian sehari-hari.',
+                    'description' => 'Kaos harian bahan cotton combed 30s yang adem, jahitan rantai rapi, tersedia berbagai warna dan ukuran.',
                     'specifications' => [
                         'material' => 'Cotton Combed 30s',
                     ],
-                    'variants' => [
-                        [
-                            'sku' => 'ICL-KAO-BLK-M',
-                            'price' => 89000,
-                            'weight_grams' => 220,
-                            'initial_stock' => 15,
-                            'options' => ['color' => 'hitam', 'size' => 'm'],
-                        ],
-                        [
-                            'sku' => 'ICL-KAO-BLK-L',
-                            'price' => 91000,
-                            'weight_grams' => 235,
-                            'initial_stock' => 12,
-                            'options' => ['color' => 'hitam', 'size' => 'l'],
-                        ],
-                        [
-                            'sku' => 'ICL-KAO-WHT-M',
-                            'price' => 92000,
-                            'weight_grams' => 220,
-                            'initial_stock' => 0,
-                            'options' => ['color' => 'putih', 'size' => 'm'],
-                        ],
-                        [
-                            'sku' => 'ICL-KAO-NVY-XL',
-                            'price' => 95000,
-                            'weight_grams' => 255,
-                            'initial_stock' => 8,
-                            'options' => ['color' => 'navy', 'size' => 'xl'],
-                        ],
-                    ],
+                    'variants' => $this->buildFashionMatrix('ICL-KAO', [
+                        ['code' => 'hitam', 'sku' => 'BLK', 'price_delta' => 0],
+                        ['code' => 'putih', 'sku' => 'WHT', 'price_delta' => 1000],
+                        ['code' => 'navy', 'sku' => 'NVY', 'price_delta' => 2000],
+                    ], [
+                        ['code' => 'm', 'sku' => 'M', 'price' => 89000, 'weight' => 220, 'stock' => 15],
+                        ['code' => 'l', 'sku' => 'L', 'price' => 91000, 'weight' => 235, 'stock' => 12],
+                        ['code' => 'xl', 'sku' => 'XL', 'price' => 95000, 'weight' => 255, 'stock' => 8],
+                    ], ['ICL-KAO-WHT-M' => 0]),
                 ],
-                'rgb' => [34, 41, 47],
+                'rgb' => [20, 90, 100],
             ],
             [
                 'slug' => 'kemeja-lengan-pendek-oxford',
@@ -88,22 +69,13 @@ class DemoProductSeeder extends Seeder
                     'specifications' => [
                         'material' => 'Katun Oxford',
                     ],
-                    'variants' => [
-                        [
-                            'sku' => 'ICL-KMJ-WHT-L',
-                            'price' => 175000,
-                            'weight_grams' => 310,
-                            'initial_stock' => 10,
-                            'options' => ['color' => 'putih', 'size' => 'l'],
-                        ],
-                        [
-                            'sku' => 'ICL-KMJ-NVY-M',
-                            'price' => 169000,
-                            'weight_grams' => 300,
-                            'initial_stock' => 6,
-                            'options' => ['color' => 'navy', 'size' => 'm'],
-                        ],
-                    ],
+                    'variants' => $this->buildFashionMatrix('ICL-KMJ', [
+                        ['code' => 'putih', 'sku' => 'WHT', 'price_delta' => 0],
+                        ['code' => 'navy', 'sku' => 'NVY', 'price_delta' => 0],
+                    ], [
+                        ['code' => 'm', 'sku' => 'M', 'price' => 169000, 'weight' => 300, 'stock' => 6],
+                        ['code' => 'l', 'sku' => 'L', 'price' => 175000, 'weight' => 310, 'stock' => 10],
+                    ]),
                 ],
                 'rgb' => [26, 67, 115],
             ],
@@ -114,10 +86,11 @@ class DemoProductSeeder extends Seeder
                     'product_type' => ProductType::PHYSICAL->value,
                     'name' => 'Ultrabook Pro 14 Layar IPS FHD',
                     'slug' => 'ultrabook-pro-14',
-                    'description' => 'Laptop kerja tipis berbodi aluminium dengan baterai tahan hingga 10 jam dan pengisian USB-C cepat.',
+                    'description' => 'Laptop kerja tipis berbodi aluminium dengan pilihan RAM dan penyimpanan fleksibel sesuai kebutuhan.',
                     'specifications' => [
                         'processor' => 'Intel Core i7-1360P',
                         'warranty' => 24,
+                        'condition' => 'baru',
                     ],
                     'variants' => [
                         [
@@ -131,6 +104,26 @@ class DemoProductSeeder extends Seeder
                             'options' => ['ram' => '16gb', 'storage' => '512gb-ssd', 'color' => 'hitam'],
                         ],
                         [
+                            'sku' => 'ICL-LPT-16-1TB',
+                            'price' => 13799000,
+                            'weight_grams' => 1360,
+                            'length_cm' => 38,
+                            'width_cm' => 26,
+                            'height_cm' => 10,
+                            'initial_stock' => 4,
+                            'options' => ['ram' => '16gb', 'storage' => '1tb-ssd', 'color' => 'hitam'],
+                        ],
+                        [
+                            'sku' => 'ICL-LPT-32-512',
+                            'price' => 14699000,
+                            'weight_grams' => 1370,
+                            'length_cm' => 38,
+                            'width_cm' => 26,
+                            'height_cm' => 10,
+                            'initial_stock' => 3,
+                            'options' => ['ram' => '32gb', 'storage' => '512gb-ssd', 'color' => 'hitam'],
+                        ],
+                        [
                             'sku' => 'ICL-LPT-32-1TB',
                             'price' => 15999000,
                             'weight_grams' => 1380,
@@ -139,6 +132,27 @@ class DemoProductSeeder extends Seeder
                             'height_cm' => 10,
                             'initial_stock' => 2,
                             'options' => ['ram' => '32gb', 'storage' => '1tb-ssd', 'color' => 'hitam'],
+                        ],
+                    ],
+                    'addon_groups' => [
+                        [
+                            'name' => 'Aksesoris & Perlindungan Tambahan (Opsional)',
+                            'is_required' => false,
+                            'selection_mode' => 'multiple',
+                            'options' => [
+                                [
+                                    'label' => 'Tas Sleeve Laptop 14 Inch Anti Air',
+                                    'condition_label' => 'Baru',
+                                    'price' => 175000,
+                                    'weight_grams' => 350,
+                                ],
+                                [
+                                    'label' => 'Perpanjangan Garansi Toko +12 Bulan',
+                                    'condition_label' => 'Baru',
+                                    'price' => 350000,
+                                    'weight_grams' => 0,
+                                ],
+                            ],
                         ],
                     ],
                 ],
@@ -163,22 +177,278 @@ class DemoProductSeeder extends Seeder
                 ],
                 'rgb' => [15, 76, 129],
             ],
+            [
+                'slug' => 'ram-ddr4-3200-sodimm',
+                'payload' => [
+                    'category_id' => $pcParts->id,
+                    'product_type' => ProductType::PHYSICAL->value,
+                    'name' => 'RAM DDR4 3200MHz Laptop & Mini PC (Cabutan / Baru)',
+                    'slug' => 'ram-ddr4-3200-sodimm',
+                    'description' => 'Keping memori RAM berdiri sendiri untuk upgrade laptop atau PC barebone. Tested lolos MemTest.',
+                    'specifications' => [
+                        'condition' => 'cabutan',
+                        'warranty' => 6,
+                    ],
+                    'variants' => [
+                        [
+                            'sku' => 'RAM-DDR4-8GB',
+                            'price' => 240000,
+                            'weight_grams' => 45,
+                            'initial_stock' => 10,
+                            'options' => ['ram' => '8gb'],
+                        ],
+                        [
+                            'sku' => 'RAM-DDR4-16GB',
+                            'price' => 450000,
+                            'weight_grams' => 45,
+                            'initial_stock' => 8,
+                            'options' => ['ram' => '16gb'],
+                        ],
+                        [
+                            'sku' => 'RAM-DDR4-32GB',
+                            'price' => 920000,
+                            'weight_grams' => 50,
+                            'initial_stock' => 4,
+                            'options' => ['ram' => '32gb'],
+                        ],
+                    ],
+                ],
+                'rgb' => [25, 110, 82],
+            ],
+            [
+                'slug' => 'storage-hdd-ssd-internal',
+                'payload' => [
+                    'category_id' => $pcParts->id,
+                    'product_type' => ProductType::PHYSICAL->value,
+                    'name' => 'Internal Storage SSD NVMe & HDD SATA (Satuan)',
+                    'slug' => 'storage-hdd-ssd-internal',
+                    'description' => 'Drive penyimpanan internal berdiri sendiri (health 98-100%), tersedia varian SSD NVMe dan HDD SATA.',
+                    'specifications' => [
+                        'condition' => 'bekas',
+                        'warranty' => 6,
+                    ],
+                    'variants' => [
+                        [
+                            'sku' => 'STR-512SSD',
+                            'price' => 520000,
+                            'weight_grams' => 60,
+                            'initial_stock' => 9,
+                            'options' => ['storage' => '512gb-ssd'],
+                        ],
+                        [
+                            'sku' => 'STR-1TBHDD',
+                            'price' => 390000,
+                            'weight_grams' => 120,
+                            'initial_stock' => 6,
+                            'options' => ['storage' => '1tb-hdd'],
+                        ],
+                        [
+                            'sku' => 'STR-1TBSSD',
+                            'price' => 1050000,
+                            'weight_grams' => 60,
+                            'initial_stock' => 5,
+                            'options' => ['storage' => '1tb-ssd'],
+                        ],
+                    ],
+                ],
+                'rgb' => [72, 84, 96],
+            ],
+            [
+                'slug' => 'monitor-ips-24-fhd',
+                'payload' => [
+                    'category_id' => $pcParts->id,
+                    'product_type' => ProductType::PHYSICAL->value,
+                    'name' => 'Monitor IPS 24 Inch Full HD 75Hz (Bekas Mulus)',
+                    'slug' => 'monitor-ips-24-fhd',
+                    'description' => 'Monitor LED IPS 24 inci tanpa dead pixel, input HDMI dan VGA, cocok untuk kerja kantor atau pasangan PC barebone.',
+                    'specifications' => [
+                        'condition' => 'bekas',
+                        'warranty' => 3,
+                    ],
+                    'variants' => [
+                        [
+                            'sku' => 'MON-24-FHD',
+                            'price' => 1150000,
+                            'weight_grams' => 4200,
+                            'length_cm' => 60,
+                            'width_cm' => 42,
+                            'height_cm' => 16,
+                            'initial_stock' => 4,
+                        ],
+                    ],
+                ],
+                'rgb' => [44, 62, 80],
+            ],
         ];
 
         foreach ($samples as $sample) {
-            $product = Product::query()
-                ->where('store_id', $store->id)
-                ->where('slug', $sample['slug'])
-                ->first();
-
-            if ($product === null) {
-                $product = $catalogService->createProduct($store->id, $sample['payload'], $owner->id);
-            }
-
+            $product = $this->upsertSampleProduct($store->id, $sample['slug'], $sample['payload'], $owner->id, $catalogService);
             if ($product->images()->count() === 0) {
                 $this->seedGeneratedWebpImage($product, $sample['rgb'], $imageProcessor);
             }
         }
+
+        // Modular Barebone PC linking standalone RAM, Storage, and Monitor SKU stocks.
+        $variantIds = ProductVariant::query()
+            ->where('store_id', $store->id)
+            ->whereIn('sku', ['RAM-DDR4-8GB', 'RAM-DDR4-16GB', 'RAM-DDR4-32GB', 'STR-512SSD', 'STR-1TBHDD', 'STR-1TBSSD', 'MON-24-FHD'])
+            ->pluck('id', 'sku');
+
+        $barebonePayload = [
+            'category_id' => $pcParts->id,
+            'product_type' => ProductType::PHYSICAL->value,
+            'name' => 'PC Barebone Intel Core i5 (Kosongan / Custom Rakit)',
+            'slug' => 'pc-barebone-workstation-i5',
+            'description' => 'Unit PC barebone (casing, motherboard, prosesor Core i5, PSU). Bisa dibeli kosongan tanpa RAM/storage atau dikustom terpisah sesuai kebutuhan.',
+            'specifications' => [
+                'condition' => 'bekas',
+                'warranty' => 6,
+            ],
+            'variants' => [
+                [
+                    'sku' => 'PC-BB-I5',
+                    'price' => 4250000,
+                    'weight_grams' => 4800,
+                    'length_cm' => 44,
+                    'width_cm' => 24,
+                    'height_cm' => 42,
+                    'initial_stock' => 5,
+                ],
+            ],
+            'addon_groups' => [
+                [
+                    'name' => 'Pilih RAM (Berdiri Sendiri / Opsional)',
+                    'is_required' => false,
+                    'selection_mode' => 'single',
+                    'options' => [
+                        [
+                            'label' => 'RAM 8GB DDR4 3200MHz',
+                            'condition_label' => 'Cabutan',
+                            'price' => 240000,
+                            'weight_grams' => 45,
+                            'linked_variant_id' => $variantIds->get('RAM-DDR4-8GB'),
+                        ],
+                        [
+                            'label' => 'RAM 16GB DDR4 3200MHz',
+                            'condition_label' => 'Cabutan',
+                            'price' => 450000,
+                            'weight_grams' => 45,
+                            'linked_variant_id' => $variantIds->get('RAM-DDR4-16GB'),
+                        ],
+                        [
+                            'label' => 'RAM 32GB DDR4 3200MHz',
+                            'condition_label' => 'Cabutan',
+                            'price' => 920000,
+                            'weight_grams' => 50,
+                            'linked_variant_id' => $variantIds->get('RAM-DDR4-32GB'),
+                        ],
+                    ],
+                ],
+                [
+                    'name' => 'Pilih Internal Storage (Berdiri Sendiri / Opsional)',
+                    'is_required' => false,
+                    'selection_mode' => 'single',
+                    'options' => [
+                        [
+                            'label' => 'HDD SATA 1TB',
+                            'condition_label' => 'Bekas',
+                            'price' => 390000,
+                            'weight_grams' => 120,
+                            'linked_variant_id' => $variantIds->get('STR-1TBHDD'),
+                        ],
+                        [
+                            'label' => 'SSD NVMe 512GB',
+                            'condition_label' => 'Bekas',
+                            'price' => 520000,
+                            'weight_grams' => 60,
+                            'linked_variant_id' => $variantIds->get('STR-512SSD'),
+                        ],
+                        [
+                            'label' => 'SSD NVMe 1TB',
+                            'condition_label' => 'Bekas',
+                            'price' => 1050000,
+                            'weight_grams' => 60,
+                            'linked_variant_id' => $variantIds->get('STR-1TBSSD'),
+                        ],
+                    ],
+                ],
+                [
+                    'name' => 'Monitor & Jasa Perakitan (Opsional)',
+                    'is_required' => false,
+                    'selection_mode' => 'multiple',
+                    'options' => [
+                        [
+                            'label' => 'Monitor IPS 24 Inch Full HD',
+                            'condition_label' => 'Bekas',
+                            'price' => 1150000,
+                            'weight_grams' => 4200,
+                            'linked_variant_id' => $variantIds->get('MON-24-FHD'),
+                        ],
+                        [
+                            'label' => 'Jasa Rakit, Thermal Paste & Stress Test',
+                            'condition_label' => 'Baru',
+                            'price' => 100000,
+                            'weight_grams' => 0,
+                        ],
+                    ],
+                ],
+            ],
+        ];
+
+        $barebone = $this->upsertSampleProduct($store->id, 'pc-barebone-workstation-i5', $barebonePayload, $owner->id, $catalogService);
+        if ($barebone->images()->count() === 0) {
+            $this->seedGeneratedWebpImage($barebone, [30, 58, 95], $imageProcessor);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function upsertSampleProduct(
+        int $storeId,
+        string $slug,
+        array $payload,
+        int $ownerId,
+        CatalogService $catalogService,
+    ): Product {
+        $product = Product::query()
+            ->where('store_id', $storeId)
+            ->where('slug', $slug)
+            ->first();
+
+        if ($product !== null) {
+            return $product;
+        }
+
+        return $catalogService->createProduct($storeId, $payload, $ownerId);
+    }
+
+    /**
+     * @param  list<array{code: string, sku: string, price_delta: int}>  $colors
+     * @param  list<array{code: string, sku: string, price: int, weight: int, stock: int}>  $sizes
+     * @param  array<string, int>  $stockOverrides
+     * @return list<array<string, mixed>>
+     */
+    private function buildFashionMatrix(string $prefix, array $colors, array $sizes, array $stockOverrides = []): array
+    {
+        $rows = [];
+        foreach ($colors as $color) {
+            foreach ($sizes as $size) {
+                $sku = sprintf('%s-%s-%s', $prefix, $color['sku'], $size['sku']);
+                $rows[] = [
+                    'sku' => $sku,
+                    'price' => $size['price'] + $color['price_delta'],
+                    'weight_grams' => $size['weight'],
+                    'initial_stock' => $stockOverrides[$sku] ?? $size['stock'],
+                    'options' => [
+                        'color' => $color['code'],
+                        'size' => $size['code'],
+                    ],
+                ];
+            }
+        }
+
+        return $rows;
     }
 
     /**

@@ -3,11 +3,14 @@
 namespace App\Http\Requests\Api\V1\StoreAdmin;
 
 use App\Enums\ProductType;
+use App\Http\Requests\Api\V1\StoreAdmin\Concerns\HasAddonGroupRules;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateProductRequest extends FormRequest
 {
+    use HasAddonGroupRules;
+
     public function authorize(): bool
     {
         return true;
@@ -18,7 +21,7 @@ class UpdateProductRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [
+        return array_merge([
             'category_id' => ['sometimes', 'integer', 'exists:categories,id'],
             'product_type' => ['sometimes', Rule::enum(ProductType::class)],
             'name' => ['sometimes', 'string', 'max:200'],
@@ -38,6 +41,6 @@ class UpdateProductRequest extends FormRequest
             'variants.*.initial_stock' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'variants.*.is_active' => ['nullable', 'boolean'],
             'variants.*.options' => ['nullable', 'array'],
-        ];
+        ], $this->addonGroupRules());
     }
 }
