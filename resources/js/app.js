@@ -2,8 +2,11 @@ import 'bootstrap';
 import '@fortawesome/fontawesome-free/css/all.min.css';
 
 import { createApp } from 'vue';
+import apiClient from './lib/apiClient';
 import ProductDetailWorkbench from './components/ProductDetailWorkbench.vue';
 import StoreProductManager from './components/StoreProductManager.vue';
+
+window.axios = apiClient;
 
 const islandComponents = {
     'product-detail-workbench': ProductDetailWorkbench,

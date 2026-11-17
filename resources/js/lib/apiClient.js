@@ -1,39 +1,47 @@
-function csrfToken() {
+import axios from 'axios';
+
+function readCsrfToken() {
     const meta = document.querySelector('meta[name="csrf-token"]');
     return meta ? meta.getAttribute('content') || '' : '';
 }
 
-export async function apiFetch(url, options = {}) {
-    const isFormData = options.body instanceof FormData;
-    const headers = {
+const apiClient = axios.create({
+    withCredentials: true,
+    withXSRFToken: true,
+    headers: {
         Accept: 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
-        'X-CSRF-TOKEN': csrfToken(),
-        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-        ...(options.headers || {}),
-    };
+    },
+});
 
-    const response = await fetch(url, {
-        credentials: 'same-origin',
-        ...options,
-        headers,
-    });
-
-    let payload = null;
-    try {
-        payload = await response.json();
-    } catch {
-        payload = null;
+apiClient.interceptors.request.use((config) => {
+    const token = readCsrfToken();
+    if (token) {
+        config.headers = config.headers || {};
+        config.headers['X-CSRF-TOKEN'] = token;
     }
 
-    if (!response.ok) {
-        const message = payload?.message || `Permintaan gagal (${response.status}).`;
-        const error = new Error(message);
-        error.status = response.status;
-        error.code = payload?.error_code || null;
-        error.details = payload?.details || null;
-        throw error;
-    }
+    return config;
+});
 
-    return payload;
-}
+apiClient.interceptors.response.use(
+    (response) => response,
+    (error) => {
+        const status = error.response?.status ?? null;
+        const payload = error.response?.data ?? null;
+        const message =
+            payload?.message ||
+            (status ? `Permintaan gagal (${status}).` : error.message || 'Terjadi gangguan koneksi.');
+
+        const normalized = new Error(message);
+        normalized.status = status;
+        normalized.code = payload?.error_code || null;
+        normalized.details = payload?.details || null;
+        normalized.cause = error;
+
+        return Promise.reject(normalized);
+    },
+);
+
+export { apiClient };
+export default apiClient;

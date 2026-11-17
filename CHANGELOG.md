@@ -46,6 +46,12 @@ Semua perubahan penting pada proyek **ICL Commerce** dicatat di dokumen ini. For
   - Komponen Vue `ProductDetailWorkbench.vue` (galeri sinkron varian, selector varian adaptif, tabel spesifikasi, sticky mobile CTA) dan `StoreProductManager.vue` (form katalog dinamis sesuai kategori, stok, upload WebP).
   - `DemoProductSeeder` idempoten (4 contoh produk lintas kategori beserta gambar WebP) serta Feature tests storefront, SEO, dan otorisasi web admin.
 
+### Changed
+
+- **Standardisasi HTTP Client Frontend dengan Axios:**
+  - Memasang `axios` (`^1.21.1`) dan mengonfigurasi [resources/js/lib/apiClient.js](resources/js/lib/apiClient.js) berbasis instance Axios terpusat (`withCredentials`, `withXSRFToken`, interceptor `X-CSRF-TOKEN`, serta normalisasi error `/api/v1` termasuk `error_code` dan `details`) agar konsisten dan mudah di-maintain.
+  - Memperbarui [resources/js/app.js](resources/js/app.js) dan seluruh panggilan API di [StoreProductManager.vue](resources/js/components/StoreProductManager.vue) untuk menggunakan `apiClient`.
+
 ### Fixed
 
 - **Storefront PDP Variant Selection, Media URL & SEO JSON-LD (`9352300`):**

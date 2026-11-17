@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { apiFetch } from '../lib/apiClient';
+import apiClient from '../lib/apiClient';
 import { formatIdr } from '../lib/money';
 
 const props = defineProps({
@@ -130,11 +130,11 @@ function setNotice(message, type = 'success') {
 async function fetchProducts() {
     loading.value = true;
     try {
-        const params = new URLSearchParams({ per_page: '50' });
+        const params = { per_page: 50 };
         if (search.value.trim()) {
-            params.set('search', search.value.trim());
+            params.search = search.value.trim();
         }
-        const res = await apiFetch(`${props.apiBaseUrl}/products?${params.toString()}`);
+        const { data: res } = await apiClient.get(`${props.apiBaseUrl}/products`, { params });
         products.value = res.data || [];
     } catch (err) {
         setNotice(err.message, 'danger');
@@ -170,7 +170,7 @@ function openCreateForm() {
 async function openEditForm(productId) {
     formError.value = '';
     try {
-        const res = await apiFetch(`${props.apiBaseUrl}/products/${productId}`);
+        const { data: res } = await apiClient.get(`${props.apiBaseUrl}/products/${productId}`);
         const p = res.data;
         editingProductId.value = p.id;
 
@@ -360,10 +360,10 @@ async function createAttributeOption(attributeCode) {
     addingOptionCode.value = attributeCode;
     formError.value = '';
     try {
-        const res = await apiFetch(`${props.apiBaseUrl}/attributes/${attributeCode}/options`, {
-            method: 'POST',
-            body: JSON.stringify({ value: rawValue }),
-        });
+        const { data: res } = await apiClient.post(
+            `${props.apiBaseUrl}/attributes/${attributeCode}/options`,
+            { value: rawValue },
+        );
         const newOpt = res.data;
 
         // Append newly created option across all matching attributes in the local category tree.
@@ -470,15 +470,9 @@ async function submitProduct() {
     saving.value = true;
     formError.value = '';
     try {
-        const url = editingProductId.value
-            ? `${props.apiBaseUrl}/products/${editingProductId.value}`
-            : `${props.apiBaseUrl}/products`;
-        const method = editingProductId.value ? 'PATCH' : 'POST';
-
-        const res = await apiFetch(url, {
-            method,
-            body: JSON.stringify(form.value),
-        });
+        const { data: res } = editingProductId.value
+            ? await apiClient.patch(`${props.apiBaseUrl}/products/${editingProductId.value}`, form.value)
+            : await apiClient.post(`${props.apiBaseUrl}/products`, form.value);
 
         setNotice(res.message || 'Produk disimpan.');
         showForm.value = false;
@@ -495,9 +489,7 @@ async function deleteProduct(product) {
         return;
     }
     try {
-        const res = await apiFetch(`${props.apiBaseUrl}/products/${product.id}`, {
-            method: 'DELETE',
-        });
+        const { data: res } = await apiClient.delete(`${props.apiBaseUrl}/products/${product.id}`);
         setNotice(res.message || 'Produk dihapus.');
         await fetchProducts();
     } catch (err) {
@@ -518,14 +510,14 @@ async function submitStockAdjustment() {
     }
     stockSaving.value = true;
     try {
-        const res = await apiFetch(`${props.apiBaseUrl}/variants/${stockTarget.value.id}/stock`, {
-            method: 'PATCH',
-            body: JSON.stringify({
+        const { data: res } = await apiClient.patch(
+            `${props.apiBaseUrl}/variants/${stockTarget.value.id}/stock`,
+            {
                 delta: Number(stockDelta.value),
                 reason: stockReason.value,
                 note: stockNote.value || null,
-            }),
-        });
+            },
+        );
         setNotice(res.message || 'Stok diperbarui.');
         stockTarget.value = null;
         await fetchProducts();
@@ -556,10 +548,10 @@ async function uploadImage() {
         fd.append('image', imageFile.value);
         fd.append('is_primary', imageIsPrimary.value ? '1' : '0');
 
-        const res = await apiFetch(`${props.apiBaseUrl}/products/${imageTargetProduct.value.id}/images`, {
-            method: 'POST',
-            body: fd,
-        });
+        const { data: res } = await apiClient.post(
+            `${props.apiBaseUrl}/products/${imageTargetProduct.value.id}/images`,
+            fd,
+        );
         setNotice(res.message || 'Gambar diunggah.');
         await fetchProducts();
         const refreshed = products.value.find((p) => p.id === imageTargetProduct.value.id);
@@ -574,9 +566,7 @@ async function uploadImage() {
 
 async function removeImage(productId, imageId) {
     try {
-        await apiFetch(`${props.apiBaseUrl}/products/${productId}/images/${imageId}`, {
-            method: 'DELETE',
-        });
+        await apiClient.delete(`${props.apiBaseUrl}/products/${productId}/images/${imageId}`);
         await fetchProducts();
         imageTargetProduct.value = products.value.find((p) => p.id === productId) || null;
         setNotice('Gambar dihapus.');
