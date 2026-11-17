@@ -10,7 +10,8 @@ use App\Models\Inventory;
 use App\Models\Store;
 use App\Models\StoreMember;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\CatalogTaxonomySeeder;
+use Database\Seeders\StoreAndUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -21,7 +22,7 @@ class PublicCatalogApiTest extends TestCase
 
     public function test_public_categories_attributes_and_store_endpoints(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed([StoreAndUserSeeder::class, CatalogTaxonomySeeder::class]);
 
         $this->getJson('/api/v1/categories')
             ->assertOk()
@@ -52,7 +53,7 @@ class PublicCatalogApiTest extends TestCase
 
     public function test_public_product_listing_filtering_sorting_and_security(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed([StoreAndUserSeeder::class, CatalogTaxonomySeeder::class]);
         $owner = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
         $tops = Category::query()->where('slug', 'kaos-atasan')->firstOrFail();
         $laptops = Category::query()->where('slug', 'laptop-komputer')->firstOrFail();
@@ -144,7 +145,7 @@ class PublicCatalogApiTest extends TestCase
 
     public function test_public_product_detail_returns_variant_axes_hides_internal_stock_and_supports_multi_store(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed([StoreAndUserSeeder::class, CatalogTaxonomySeeder::class]);
         $ownerA = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
         $tops = Category::query()->where('slug', 'kaos-atasan')->firstOrFail();
 

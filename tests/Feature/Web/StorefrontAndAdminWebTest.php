@@ -1,0 +1,77 @@
+<?php
+
+namespace Tests\Feature\Web;
+
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class StorefrontAndAdminWebTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_storefront_catalog_filters_product_detail_seo_and_sitemap(): void
+    {
+        Storage::fake('public');
+        $this->seed(DatabaseSeeder::class);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('Kaos Polos Premium Cotton Combed 30s')
+            ->assertSee('Ultrabook Pro 14 Layar IPS FHD')
+            ->assertSee('Rp 89.000');
+
+        $this->get('/catalog?q=Ultrabook')
+            ->assertOk()
+            ->assertSee('Ultrabook Pro 14 Layar IPS FHD')
+            ->assertDontSee('Kaos Polos Premium Cotton Combed 30s');
+
+        $this->get('/catalog?category=fashion&attrs[color]=hitam')
+            ->assertOk()
+            ->assertSee('Kaos Polos Premium Cotton Combed 30s');
+
+        $this->get('/stores/toko-utama')
+            ->assertOk()
+            ->assertSee('Toko Utama ICL');
+
+        $detail = $this->get('/products/kaos-polos-cotton-30s');
+        $detail
+            ->assertOk()
+            ->assertSee('og:title', false)
+            ->assertSee('application/ld+json', false)
+            ->assertSee('product-detail-workbench')
+            ->assertSee('Cotton Combed 30s');
+
+        $sitemap = $this->get('/sitemap.xml');
+        $sitemap
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/xml; charset=utf-8')
+            ->assertSee('<urlset', false)
+            ->assertSee('/products/kaos-polos-cotton-30s', false)
+            ->assertSee('/stores/toko-utama', false);
+    }
+
+    public function test_store_admin_catalog_page_is_restricted_to_store_members(): void
+    {
+        Storage::fake('public');
+        $this->seed(DatabaseSeeder::class);
+
+        $customer = User::query()->where('email', 'pembeli@icl-commerce.local')->firstOrFail();
+        $owner = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
+
+        $this->get('/stores/toko-utama/admin/products')
+            ->assertRedirect('/login');
+
+        $this->actingAs($customer)
+            ->get('/stores/toko-utama/admin/products')
+            ->assertForbidden();
+
+        $this->actingAs($owner)
+            ->get('/stores/toko-utama/admin/products')
+            ->assertOk()
+            ->assertSee('store-product-manager')
+            ->assertSee('Toko Utama ICL');
+    }
+}

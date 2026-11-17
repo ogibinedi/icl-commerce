@@ -6,8 +6,8 @@ Pelacakan status implementasi per fase pengembangan. Setiap fase hanya ditandai 
 
 | Fase | Judul | Status | Catatan |
 | --- | --- | --- | --- |
-| Fase 1 | Fondasi, Arsitektur, Skema Inti, Auth & CI | **Selesai** | Commit `87877d8`, `2030d25`, `51e98a9` + CI/Docs |
-| Fase 2 | Katalog Dinamis, Media WebP & SEO Storefront | Belum dimulai | - |
+| Fase 1 | Fondasi, Arsitektur, Skema Inti, Auth & CI | **Selesai** | Commit `87877d8`, `2030d25`, `51e98a9`, `085ddf1` |
+| Fase 2 | Katalog Dinamis, Media WebP & SEO Storefront | **Selesai** | Commit `612cbac`, `c7293f4` + Storefront SSR & Admin UI |
 | Fase 3 | Keranjang, Stok Atomik & Checkout (Gerbang Utama) | Belum dimulai | Gerbang wajib sebelum fase pembayaran |
 | Fase 4 | Pembayaran (Midtrans Snap & Transfer Manual) | Belum dimulai | Terblokir hingga Fase 3 hijau |
 | Fase 5 | Ongkir & Pengiriman (RajaOngkir Komerce) | Belum dimulai | - |
@@ -25,11 +25,11 @@ Pelacakan status implementasi per fase pengembangan. Setiap fase hanya ditandai 
 - [x] **1C — Skema Database, Seeders & Auth Terpadu:** Migrasi seluruh tabel inti (termasuk `CHECK` constraint pada `inventories` dan `FK RESTRICT` pada `order_items`), 23 Eloquent models dengan `$fillable` eksplisit, `EloquentStoreRepository`, `StorePolicy`, seeder idempoten (`StoreAndUserSeeder`, `CatalogTaxonomySeeder`), serta Auth Web + API `/api/v1/auth/*` & `/api/v1/me`.
 - [x] **Dokumentasi Awal & CI:** `README.md`, `PROGRESS.md`, `CHANGELOG.md`, dan workflow GitHub Actions `.github/workflows/ci.yml`.
 
-### Fase 2 — Katalog Dinamis, Media WebP & SEO Storefront (`Belum dimulai`)
+### Fase 2 — Katalog Dinamis, Media WebP & SEO Storefront (`Selesai`)
 
-- [ ] CRUD kategori & skema atribut dinamis + CRUD produk, generator varian, penyesuaian stok awal, dan upload media WebP via queue.
-- [ ] Storefront Blade SSR (pencarian, filter atribut, detail produk mobile-first adaptif, meta tags, sitemap, schema markup).
-- [ ] Endpoint API publik `/api/v1/categories`, `/api/v1/stores/{slug}`, `/api/v1/products`, dan `/api/v1/products/{slug}` + Feature Tests.
+- [x] **2A — Admin API & Pipeline Media WebP:** `EloquentProductRepository`, `EloquentInventoryRepository` (query atomik stok), `ProductPolicy`, `EnsureSuperAdmin`, `CategoryTaxonomyService`, `CatalogService`, `WebpImageProcessor` + `ProcessProductImageJob` + `ProductMediaService`, serta API `/api/v1/admin/*` dan `/api/v1/stores/{store}/admin/*`.
+- [x] **2B — REST API Publik Katalog:** `PublicCatalogService`, `PublicCatalogFilterRequest`, DTO ringan `PublicProductSummaryResource`, `PublicProductDetailResource` (`variant_axes`, `specifications`, `available_stock`), serta endpoint `/api/v1/categories`, `/api/v1/categories/{slug}/attributes`, `/api/v1/stores/{slug}`, `/api/v1/products`, dan `/api/v1/products/{slug}`.
+- [x] **2C — Storefront Blade SSR, Vue 3, SEO & Web Admin Produk:** `StorefrontController`, `SitemapController`, `StoreAdmin\ProductPageController`, komponen `x-product-card`, `ProductDetailWorkbench.vue` (pemilih varian dinamis, galeri WebP, sticky mobile CTA), `StoreProductManager.vue` (form dinamis kategori, stok, upload WebP), meta OpenGraph, Schema.org JSON-LD, `/sitemap.xml`, dan `DemoProductSeeder`.
 
 ### Fase 3 — Keranjang, Stok Atomik & Checkout — Gerbang Utama (`Belum dimulai`)
 

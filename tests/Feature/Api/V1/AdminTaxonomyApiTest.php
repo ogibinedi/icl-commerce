@@ -4,7 +4,8 @@ namespace Tests\Feature\Api\V1;
 
 use App\Enums\ApiErrorCode;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\CatalogTaxonomySeeder;
+use Database\Seeders\StoreAndUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -15,7 +16,7 @@ class AdminTaxonomyApiTest extends TestCase
 
     public function test_only_super_admin_can_manage_categories_and_attributes(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed([StoreAndUserSeeder::class, CatalogTaxonomySeeder::class]);
 
         $owner = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
         $superAdmin = User::query()->where('email', 'superadmin@icl-commerce.local')->firstOrFail();

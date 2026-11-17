@@ -3,9 +3,17 @@
 use App\Http\Controllers\Web\Auth\AccountController;
 use App\Http\Controllers\Web\Auth\LoginController;
 use App\Http\Controllers\Web\Auth\RegisterController;
+use App\Http\Controllers\Web\SitemapController;
+use App\Http\Controllers\Web\StoreAdmin\ProductPageController as StoreAdminProductPageController;
+use App\Http\Controllers\Web\StorefrontController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', fn () => view('welcome'))->name('home');
+Route::get('/', [StorefrontController::class, 'index'])->name('home');
+Route::get('/catalog', [StorefrontController::class, 'index'])->name('catalog');
+Route::get('/products/{slug}', [StorefrontController::class, 'show'])->name('products.show');
+Route::get('/stores/{slug}', [StorefrontController::class, 'store'])->name('stores.show');
+Route::get('/stores/{storeSlug}/products/{productSlug}', [StorefrontController::class, 'showInStore'])->name('stores.products.show');
+Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
@@ -23,3 +31,10 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/account', AccountController::class)->name('account');
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 });
+
+Route::prefix('stores/{store}/admin')
+    ->name('store.admin.')
+    ->middleware(['auth', 'store.context', 'store.member:owner,admin,staff'])
+    ->group(function (): void {
+        Route::get('/products', StoreAdminProductPageController::class)->name('products.index');
+    });

@@ -2,10 +2,12 @@ import 'bootstrap';
 import '@fortawesome/fontawesome-free/css/all.min.css';
 
 import { createApp } from 'vue';
-import StoreStatusChip from './components/StoreStatusChip.vue';
+import ProductDetailWorkbench from './components/ProductDetailWorkbench.vue';
+import StoreProductManager from './components/StoreProductManager.vue';
 
 const islandComponents = {
-    'store-status-chip': StoreStatusChip,
+    'product-detail-workbench': ProductDetailWorkbench,
+    'store-product-manager': StoreProductManager,
 };
 
 document.querySelectorAll('[data-vue-component]').forEach((el) => {

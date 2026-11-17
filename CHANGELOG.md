@@ -27,5 +27,21 @@ Semua perubahan penting pada proyek **ICL Commerce** dicatat di dokumen ini. For
   - `AuthService`, `PhoneNormalizer`, FormRequests (`RegisterRequest`, `LoginRequest`, `UpdateProfileRequest`), `UserResource`, serta endpoint Auth Web (`/login`, `/register`, `/logout`, `/account`) dan REST API (`/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/auth/logout`, `/api/v1/me`).
   - Feature tests untuk integritas skema/seeder, `CHECK` constraint MariaDB, `StorePolicy`, Web Auth, dan API Auth (Bearer Token & stateful session).
 
-- **Dokumentasi Awal & CI:**
+- **Dokumentasi Awal & CI (`085ddf1`):**
   - `README.md`, `PROGRESS.md`, `CHANGELOG.md`, dan workflow GitHub Actions `.github/workflows/ci.yml` dengan layanan MariaDB `12.3`, PHP `8.5`, Node `22`, Pint, PHPUnit, audit dependensi, Vite build, dan pemindaian rahasia `gitleaks`.
+
+- **Katalog Dinamis, Media WebP & Admin API (Fase 2A - `612cbac`):**
+  - `EloquentProductRepository` dan `EloquentInventoryRepository` (termasuk operasi atomik `reserveStock`, `releaseReservedStock`, `deductShippedStock`, dan `adjustOnHandStock` yang melindungi stok ter-reservasi).
+  - Middleware `EnsureSuperAdmin` (`super.admin`), `ProductPolicy`, `CategoryTaxonomyService`, dan `CatalogService` untuk validasi spesifikasi & varian produk secara dinamis per kategori serta pencatatan `stock_movements`.
+  - `WebpImageProcessor`, `ProductMediaService`, dan `ProcessProductImageJob` untuk sanitasi re-encode gambar dan pembuatan variasi WebP `medium` & `thumb` via queue.
+  - Endpoint REST API `/api/v1/admin/*` dan `/api/v1/stores/{store}/admin/*` beserta Unit & Feature tests.
+
+- **REST API Publik Katalog (Fase 2B - `c7293f4`):**
+  - `PublicCatalogService`, `PublicCatalogFilterRequest` (whitelist `sort` & batas `per_page`), serta filter hierarki kategori dan atribut dinamis `attrs[...]`.
+  - `PublicStoreResource`, `PublicProductSummaryResource`, `PublicProductDetailResource` (`variant_axes`, `specifications`), dan `PublicProductVariantResource` (hanya mengekspos `available_stock` & `in_stock`).
+  - Endpoint publik `/api/v1/categories`, `/api/v1/categories/{slug}/attributes`, `/api/v1/stores/{slug}`, `/api/v1/products`, `/api/v1/products/{slug}`, dan `/api/v1/stores/{storeSlug}/products/{productSlug}`.
+
+- **Storefront Blade SSR, SEO & Web Admin Produk (Fase 2C):**
+  - Storefront katalog (`/`, `/catalog`, `/stores/{slug}`), halaman detail produk (`/products/{slug}`, `/stores/{storeSlug}/products/{productSlug}`), dan `/sitemap.xml` dengan meta OpenGraph serta Schema.org JSON-LD.
+  - Komponen Vue `ProductDetailWorkbench.vue` (galeri sinkron varian, selector varian adaptif, tabel spesifikasi, sticky mobile CTA) dan `StoreProductManager.vue` (form katalog dinamis sesuai kategori, stok, upload WebP).
+  - `DemoProductSeeder` idempoten (4 contoh produk lintas kategori beserta gambar WebP) serta Feature tests storefront, SEO, dan otorisasi web admin.

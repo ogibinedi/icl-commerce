@@ -17,6 +17,7 @@ use Database\Seeders\DatabaseSeeder;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class CoreSchemaAndSeederTest extends TestCase
@@ -25,6 +26,8 @@ class CoreSchemaAndSeederTest extends TestCase
 
     public function test_database_seeder_is_idempotent_and_populates_default_store_and_taxonomy(): void
     {
+        Storage::fake('public');
+
         $this->seed(DatabaseSeeder::class);
         $this->seed(DatabaseSeeder::class);
 
@@ -33,6 +36,7 @@ class CoreSchemaAndSeederTest extends TestCase
         $this->assertDatabaseCount('attributes', 7);
         $this->assertDatabaseCount('users', 3);
         $this->assertDatabaseCount('store_members', 1);
+        $this->assertDatabaseCount('products', 4);
 
         $store = Store::query()->where('is_default', true)->firstOrFail();
         $this->assertSame('toko-utama', $store->slug);

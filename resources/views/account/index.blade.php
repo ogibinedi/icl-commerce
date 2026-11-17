@@ -31,11 +31,12 @@
                 @else
                     <div class="table-responsive">
                         <table class="table table-sm align-middle mb-0">
-                            <thead>
-                                <tr class="small text-secondary">
+                            <thead class="small text-secondary">
+                                <tr>
                                     <th>Toko</th>
                                     <th>Peran</th>
                                     <th>Status</th>
+                                    <th class="text-end">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody class="small">
@@ -44,6 +45,13 @@
                                         <td>{{ $membership->store?->name }}</td>
                                         <td>{{ $membership->role->label() }}</td>
                                         <td>{{ $membership->is_active ? 'Aktif' : 'Nonaktif' }}</td>
+                                        <td class="text-end">
+                                            @if ($membership->is_active && $membership->store)
+                                                <a href="{{ route('store.admin.products.index', $membership->store->slug) }}" class="btn btn-sm btn-outline-primary">
+                                                    Kelola Produk
+                                                </a>
+                                            @endif
+                                        </td>
                                     </tr>
                                 @endforeach
                             </tbody>

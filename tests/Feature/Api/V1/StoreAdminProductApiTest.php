@@ -11,7 +11,8 @@ use App\Models\Product;
 use App\Models\Store;
 use App\Models\StoreMember;
 use App\Models\User;
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\CatalogTaxonomySeeder;
+use Database\Seeders\StoreAndUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -24,7 +25,7 @@ class StoreAdminProductApiTest extends TestCase
 
     public function test_store_owner_can_create_multi_variant_and_dynamic_spec_products(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed([StoreAndUserSeeder::class, CatalogTaxonomySeeder::class]);
         $owner = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
         $tops = Category::query()->where('slug', 'kaos-atasan')->firstOrFail();
         $laptops = Category::query()->where('slug', 'laptop-komputer')->firstOrFail();
@@ -110,7 +111,7 @@ class StoreAdminProductApiTest extends TestCase
 
     public function test_dynamic_validation_and_volumetric_weight_on_electronics_product(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed([StoreAndUserSeeder::class, CatalogTaxonomySeeder::class]);
         $owner = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
         $laptops = Category::query()->where('slug', 'laptop-komputer')->firstOrFail();
 
@@ -164,7 +165,7 @@ class StoreAdminProductApiTest extends TestCase
 
     public function test_variant_stock_adjustment_protects_reserved_stock(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed([StoreAndUserSeeder::class, CatalogTaxonomySeeder::class]);
         $owner = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
         $tops = Category::query()->where('slug', 'kaos-atasan')->firstOrFail();
 
@@ -216,7 +217,7 @@ class StoreAdminProductApiTest extends TestCase
     public function test_image_upload_reencodes_to_webp_generates_thumbnails_and_deletes_cleanly(): void
     {
         Storage::fake('public');
-        $this->seed(DatabaseSeeder::class);
+        $this->seed([StoreAndUserSeeder::class, CatalogTaxonomySeeder::class]);
 
         $owner = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
         $tops = Category::query()->where('slug', 'kaos-atasan')->firstOrFail();
@@ -266,7 +267,7 @@ class StoreAdminProductApiTest extends TestCase
 
     public function test_cross_store_isolation_prevents_accessing_other_store_products(): void
     {
-        $this->seed(DatabaseSeeder::class);
+        $this->seed([StoreAndUserSeeder::class, CatalogTaxonomySeeder::class]);
         $ownerA = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
         $tops = Category::query()->where('slug', 'kaos-atasan')->firstOrFail();
 
