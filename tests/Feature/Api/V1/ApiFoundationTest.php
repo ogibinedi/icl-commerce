@@ -11,6 +11,7 @@ use App\Exceptions\IdempotencyConflictException;
 use App\Exceptions\InsufficientStockException;
 use App\Exceptions\InvalidStateTransitionException;
 use App\Http\Responses\ApiResponse;
+use App\Models\Store;
 use App\Models\User;
 use App\Repositories\Contracts\StoreRepositoryContract;
 use App\Support\GuestToken;
@@ -168,6 +169,11 @@ class ApiFoundationTest extends TestCase
                 private readonly StoreContext $activeStore,
                 private readonly StoreContext $suspendedStore,
             ) {}
+
+            public function findActiveBySlug(string $slug): ?Store
+            {
+                return null;
+            }
 
             public function findContextBySlug(string $slug): ?StoreContext
             {

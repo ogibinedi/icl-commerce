@@ -7,6 +7,9 @@ use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\Public\CategoryController as PublicCategoryController;
+use App\Http\Controllers\Api\V1\Public\ProductController as PublicProductController;
+use App\Http\Controllers\Api\V1\Public\StoreController as PublicStoreController;
 use App\Http\Controllers\Api\V1\StoreAdmin\ProductController as StoreAdminProductController;
 use App\Http\Controllers\Api\V1\StoreAdmin\ProductImageController as StoreAdminProductImageController;
 use App\Http\Controllers\Api\V1\StoreAdmin\VariantStockController as StoreAdminVariantStockController;
@@ -15,6 +18,15 @@ use Illuminate\Support\Facades\Route;
 Route::get('/health', HealthController::class)
     ->middleware('throttle:api')
     ->name('health');
+
+Route::middleware('throttle:api')->group(function (): void {
+    Route::get('/categories', [PublicCategoryController::class, 'index'])->name('categories.index');
+    Route::get('/categories/{slug}/attributes', [PublicCategoryController::class, 'attributes'])->name('categories.attributes');
+    Route::get('/stores/{slug}', [PublicStoreController::class, 'show'])->name('stores.show');
+    Route::get('/stores/{storeSlug}/products/{productSlug}', [PublicProductController::class, 'showInStore'])->name('stores.products.show');
+    Route::get('/products', [PublicProductController::class, 'index'])->name('products.index');
+    Route::get('/products/{slug}', [PublicProductController::class, 'show'])->name('products.show');
+});
 
 Route::prefix('auth')->name('auth.')->group(function (): void {
     Route::post('/register', RegisterController::class)

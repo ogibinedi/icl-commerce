@@ -3,6 +3,7 @@
 namespace App\Repositories\Eloquent;
 
 use App\Enums\StoreRole;
+use App\Enums\StoreStatus;
 use App\Models\Store;
 use App\Models\StoreMember;
 use App\Repositories\Contracts\StoreRepositoryContract;
@@ -10,6 +11,14 @@ use App\Support\StoreContext;
 
 class EloquentStoreRepository implements StoreRepositoryContract
 {
+    public function findActiveBySlug(string $slug): ?Store
+    {
+        return Store::query()
+            ->where('slug', $slug)
+            ->where('status', StoreStatus::ACTIVE)
+            ->first();
+    }
+
     public function findContextBySlug(string $slug): ?StoreContext
     {
         $store = Store::query()->where('slug', $slug)->first();
