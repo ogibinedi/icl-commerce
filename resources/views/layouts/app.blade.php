@@ -10,10 +10,10 @@
     </head>
     <body class="d-flex flex-column min-vh-100-dvh @yield('body_class')">
         <div class="icl-announcement-bar py-2">
-            <div class="container d-flex flex-wrap align-items-center justify-content-center justify-content-md-between gap-2">
+            <div class="icl-shell d-flex flex-wrap align-items-center justify-content-center justify-content-md-between gap-2">
                 <div class="d-flex align-items-center gap-2 text-center text-md-start">
                     <span class="badge rounded-pill bg-white text-primary fw-bold px-2 py-1" style="font-size: 0.7rem;">
-                        <i class="fa-solid fa-leaf me-1"></i>PROMO
+                        <i class="fa-solid fa-leaf me-1" aria-hidden="true"></i>PROMO
                     </span>
                     <span>
                         Promo Pilihan ICL: Hemat hingga <strong>50%</strong> &amp; kode voucher <strong>WELCOME20</strong>
@@ -26,10 +26,10 @@
         </div>
 
         <header class="icl-header sticky-top">
-            <div class="container py-2 py-lg-3">
+            <div class="icl-shell py-2 py-lg-3">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 gap-lg-3">
                     <a href="{{ route('home') }}" class="text-decoration-none text-dark fw-bold fs-5 d-inline-flex align-items-center gap-2">
-                        <span class="icl-brand-mark">
+                        <span class="icl-brand-mark" aria-hidden="true">
                             <i class="fa-solid fa-bag-shopping"></i>
                         </span>
                         <span class="d-flex flex-column lh-1">
@@ -38,7 +38,7 @@
                         </span>
                     </a>
 
-                    <form action="{{ route('catalog') }}" method="GET" class="flex-grow-1 order-3 order-lg-2 mx-lg-2" style="max-width: 580px;">
+                    <form action="{{ route('catalog') }}" method="GET" class="flex-grow-1 order-3 order-lg-2 mx-lg-3" style="max-width: 720px;">
                         <div class="input-group icl-search-group">
                             <select
                                 name="category"
@@ -61,35 +61,23 @@
                                 aria-label="Cari produk atau SKU"
                             >
                             <button type="submit" class="btn btn-primary icl-search-submit" aria-label="Cari">
-                                <i class="fa-solid fa-magnifying-glass"></i>
+                                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                             </button>
                         </div>
                     </form>
 
-                    <nav class="d-flex align-items-center gap-2 order-2 order-lg-3">
-                        <button
-                            type="button"
-                            class="icl-nav-icon-btn d-none d-md-inline-flex"
-                            data-bs-toggle="offcanvas"
-                            data-bs-target="#cartPreviewOffcanvas"
-                            aria-controls="cartPreviewOffcanvas"
-                            title="Wishlist Preview"
-                        >
-                            <i class="fa-regular fa-heart text-primary"></i>
-                            <span class="icl-cart-badge bg-secondary" data-wishlist-count>0</span>
-                        </button>
-
+                    <nav class="d-flex align-items-center gap-2 order-2 order-lg-3" aria-label="Navigasi Akun dan Keranjang">
                         <button
                             type="button"
                             class="icl-nav-icon-btn"
                             data-bs-toggle="offcanvas"
-                            data-bs-target="#cartPreviewOffcanvas"
-                            aria-controls="cartPreviewOffcanvas"
-                            aria-label="Keranjang Belanja"
+                            data-bs-target="#cartOffcanvas"
+                            aria-controls="cartOffcanvas"
+                            aria-label="Buka Keranjang Belanja"
                         >
-                            <i class="fa-solid fa-cart-shopping text-primary"></i>
+                            <i class="fa-solid fa-cart-shopping text-primary" aria-hidden="true"></i>
                             <span class="d-none d-xl-inline">Keranjang</span>
-                            <span class="icl-cart-badge" data-cart-count>0</span>
+                            <span class="icl-cart-badge tabular-nums" data-cart-count>0</span>
                         </button>
 
                         @auth
@@ -130,7 +118,7 @@
             </div>
 
             <div class="icl-subnav">
-                <div class="container py-1 d-flex align-items-center justify-content-between gap-3">
+                <div class="icl-shell py-1 d-flex align-items-center justify-content-between gap-3">
                     <div class="icl-subnav-scroll">
                         <a
                             href="{{ route('home') }}"
@@ -172,13 +160,13 @@
             </div>
         </header>
 
-        <main class="container py-4 flex-grow-1">
+        <main class="icl-shell py-4 flex-grow-1">
             @yield('content')
         </main>
 
         <footer class="mt-4">
             <section class="icl-newsletter-band py-4">
-                <div class="container">
+                <div class="icl-shell">
                     <div class="row align-items-center g-3">
                         <div class="col-12 col-lg-6">
                             <div class="d-flex align-items-center gap-3">
@@ -211,7 +199,7 @@
             </section>
 
             <div class="icl-footer-base py-4">
-                <div class="container">
+                <div class="icl-shell">
                     <div class="row g-4 pb-3 border-bottom">
                         <div class="col-12 col-md-4">
                             <a href="{{ route('home') }}" class="text-decoration-none text-dark fw-bold fs-5 d-inline-flex align-items-center gap-2 mb-2">
@@ -279,43 +267,55 @@
             </div>
         </footer>
 
-        <div class="offcanvas offcanvas-end" tabindex="-1" id="cartPreviewOffcanvas" aria-labelledby="cartPreviewOffcanvasLabel">
+        <div class="offcanvas offcanvas-end" tabindex="-1" id="cartOffcanvas" aria-labelledby="cartOffcanvasLabel">
             <div class="offcanvas-header border-bottom">
-                <h5 class="offcanvas-title fw-bold d-flex align-items-center gap-2" id="cartPreviewOffcanvasLabel">
-                    <i class="fa-solid fa-cart-shopping text-primary"></i>
+                <h5 class="offcanvas-title fw-bold d-flex align-items-center gap-2" id="cartOffcanvasLabel">
+                    <i class="fa-solid fa-cart-shopping text-primary" aria-hidden="true"></i>
                     <span>Keranjang Belanja</span>
-                    <span class="badge rounded-pill text-bg-light border text-secondary fw-normal" style="font-size: 0.7rem;">Preview</span>
                 </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Tutup"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Tutup keranjang"></button>
             </div>
             <div class="offcanvas-body d-flex flex-column">
-                <div id="iclCartPreviewEmpty" class="text-center py-5 my-auto">
-                    <div class="rounded-circle bg-light d-inline-flex align-items-center justify-content-center mb-3" style="width: 64px; height: 64px;">
+                <div id="iclCartLoading" class="text-center py-5 my-auto d-none" role="status">
+                    <div class="spinner-border spinner-border-sm text-primary mb-2" aria-hidden="true"></div>
+                    <p class="small text-secondary mb-0">Memuat keranjang belanja...</p>
+                </div>
+
+                <div id="iclCartError" class="alert alert-danger small d-none mb-3" role="alert">
+                    <div id="iclCartErrorMessage" class="mb-2">Gagal memuat keranjang belanja.</div>
+                    <button type="button" class="btn btn-sm btn-outline-danger rounded-3" data-cart-retry>
+                        Coba Lagi
+                    </button>
+                </div>
+
+                <div id="iclCartEmpty" class="text-center py-5 my-auto">
+                    <div class="rounded-circle bg-light d-inline-flex align-items-center justify-content-center mb-3" style="width: 64px; height: 64px;" aria-hidden="true">
                         <i class="fa-solid fa-bag-shopping fa-lg text-primary"></i>
                     </div>
                     <h6 class="fw-bold mb-1">Keranjang Anda masih kosong</h6>
                     <p class="small text-secondary mb-3">
-                        Pilih produk dari katalog atau tambahkan varian dari halaman detail produk untuk melihat ringkasan preview.
+                        Pilih produk dari katalog dan tentukan varian atau komponen tambahan untuk mulai berbelanja.
                     </p>
-                    <a href="{{ route('catalog') }}" class="btn btn-primary btn-sm rounded-3 px-3" data-bs-dismiss="offcanvas">
+                    <a href="{{ route('catalog') }}" class="btn btn-primary btn-sm rounded-3 px-3 py-2 fw-semibold" data-bs-dismiss="offcanvas">
                         Jelajahi Katalog
                     </a>
                 </div>
 
-                <div id="iclCartPreviewList" class="d-flex flex-column gap-2 flex-grow-1 overflow-auto"></div>
+                <div id="iclCartList" class="d-flex flex-column gap-2 flex-grow-1 overflow-auto"></div>
 
-                <div id="iclCartPreviewSummary" class="border-top pt-3 mt-3 d-none">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="small text-secondary">Estimasi Subtotal (Preview)</span>
-                        <strong id="iclCartPreviewSubtotal" class="fs-6 text-primary tabular-nums">Rp 0</strong>
+                <div id="iclCartSummary" class="border-top pt-3 mt-3 d-none">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <span class="small text-secondary">Subtotal Belanja</span>
+                        <strong id="iclCartSubtotal" class="fs-5 text-primary tabular-nums">Rp 0</strong>
                     </div>
-                    <div class="alert alert-light border small text-secondary py-2 px-3 mb-2">
-                        <i class="fa-solid fa-circle-info text-primary me-1"></i>
-                        Checkout penuh &amp; ongkir terintegrasi akan aktif pada Fase 3.
+                    <div class="d-grid gap-2">
+                        <a href="{{ route('checkout.index') }}" class="btn btn-primary rounded-3 py-2 fw-semibold">
+                            Lanjut ke Checkout
+                        </a>
+                        <a href="{{ route('cart.index') }}" class="btn btn-outline-secondary btn-sm rounded-3 py-2">
+                            Kelola Keranjang Lengkap
+                        </a>
                     </div>
-                    <a href="{{ route('catalog') }}" class="btn btn-outline-primary btn-sm w-100 rounded-3">
-                        Lanjut Belanja
-                    </a>
                 </div>
             </div>
         </div>

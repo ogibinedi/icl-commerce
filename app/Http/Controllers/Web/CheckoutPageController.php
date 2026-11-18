@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Http\Controllers\Web;
+
+use App\Http\Controllers\Controller;
+use App\Models\Address;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+class CheckoutPageController extends Controller
+{
+    public function cart(Request $request): View
+    {
+        return view('storefront.cart', [
+            'workbenchProps' => $this->buildProps($request, 'cart'),
+        ]);
+    }
+
+    public function checkout(Request $request): View
+    {
+        return view('storefront.checkout', [
+            'workbenchProps' => $this->buildProps($request, 'checkout'),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildProps(Request $request, string $mode): array
+    {
+        $user = $request->user();
+        $addresses = [];
+
+        if ($user !== null) {
+            $addresses = Address::query()
+                ->where('user_id', $user->id)
+                ->orderByDesc('is_default')
+                ->orderBy('id')
+                ->get()
+                ->map(static fn (Address $address): array => [
+                    'id' => $address->id,
+                    'label' => $address->label,
+                    'recipient_name' => $address->recipient_name,
+                    'phone' => $address->phone,
+                    'address_line' => $address->address_line,
+                    'province' => $address->province,
+                    'city' => $address->city,
+                    'district' => $address->district,
+                    'postal_code' => $address->postal_code,
+                    'destination_code' => $address->destination_code,
+                    'is_default' => (bool) $address->is_default,
+                ])
+                ->all();
+        }
+
+        return [
+            'mode' => $mode,
+            'catalogUrl' => route('catalog'),
+            'cartUrl' => route('cart.index'),
+            'checkoutUrl' => route('checkout.index'),
+            'loginUrl' => route('login'),
+            'accountUrl' => route('account'),
+            'user' => $user !== null ? [
+                'name' => $user->name,
+                'email' => $user->email,
+                'phone' => $user->phone,
+            ] : null,
+            'addresses' => $addresses,
+        ];
+    }
+}

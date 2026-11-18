@@ -32,6 +32,57 @@ $font-family-sans-serif: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSy
     min-height: 100dvh;
 }
 
+/* Full-width responsive storefront canvas with balanced side gutters */
+.icl-shell {
+    width: 100%;
+    max-width: 100%;
+    margin-inline: auto;
+    padding-inline: clamp(0.875rem, 2.2vw, 2.75rem);
+}
+
+/* Base interaction affordances & keyboard focus accessibility */
+a[href],
+button:not(:disabled),
+summary,
+select:not(:disabled),
+label[for],
+input[type='checkbox']:not(:disabled),
+input[type='radio']:not(:disabled),
+[role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+[aria-disabled='true'] {
+    cursor: not-allowed;
+}
+
+:is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--icl-primary);
+    outline-offset: 2px;
+}
+
+.icl-touch-btn {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
 .tabular-nums {
     font-variant-numeric: tabular-nums;
 }
@@ -726,6 +777,8 @@ $font-family-sans-serif: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSy
 
 /* Auth Split Panel */
 .icl-auth-shell {
+    max-width: 960px;
+    margin-inline: auto;
     background-color: #ffffff;
     border: 1px solid var(--icl-border);
     border-radius: 1.25rem;

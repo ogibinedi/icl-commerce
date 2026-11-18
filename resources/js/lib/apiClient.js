@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { getOrCreateGuestToken } from './guestToken';
 
 function readCsrfToken() {
     const meta = document.querySelector('meta[name="csrf-token"]');
@@ -15,10 +16,16 @@ const apiClient = axios.create({
 });
 
 apiClient.interceptors.request.use((config) => {
-    const token = readCsrfToken();
-    if (token) {
-        config.headers = config.headers || {};
-        config.headers['X-CSRF-TOKEN'] = token;
+    config.headers = config.headers || {};
+
+    const csrfToken = readCsrfToken();
+    if (csrfToken) {
+        config.headers['X-CSRF-TOKEN'] = csrfToken;
+    }
+
+    const guestToken = getOrCreateGuestToken();
+    if (guestToken && !config.headers['X-Guest-Token']) {
+        config.headers['X-Guest-Token'] = guestToken;
     }
 
     return config;

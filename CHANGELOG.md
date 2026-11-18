@@ -66,3 +66,19 @@ Semua perubahan penting pada proyek **ICL Commerce** dicatat di dokumen ini. For
   - Endpoint Store Admin `POST /api/v1/stores/{store}/admin/attributes/{attributeCode}/options` agar pengelola toko dapat menambah opsi baru secara idempoten dari Kelola Produk.
   - Generator kombinasi mix-and-match otomatis (base + selisih harga/berat per opsi), input opsi custom inline, serta builder grup add-on modular di `StoreProductManager.vue` dan kalkulator total harga/berat/stok real-time di `ProductDetailWorkbench.vue`.
   - Perluasan `CatalogTaxonomySeeder` (kategori `komponen-pc`, atribut filterable `condition`, opsi `ram`/`storage` lebih lengkap) dan `DemoProductSeeder` (kombinasi penuh Laptop & Kaos tanpa dikunci berpasangan, produk komponen satuan cabutan/bekas, serta `pc-barebone-workstation-i5`).
+
+### Added (Fase 3 — Keranjang, Stok Atomik & Checkout)
+
+- **Skema & Model Add-on Keranjang dan Pesanan:**
+  - Migrasi `2026_11_18_225302_create_cart_and_order_item_addons_tables.php` (`cart_items.configuration_hash`, `cart_item_addons`, `order_item_addons`, serta indeks komposit `orders(status, expires_at)`).
+  - Model `CartItemAddon` dan `OrderItemAddon` serta relasi pada `CartItem` dan `OrderItem`.
+- **Keranjang Belanja, Merge Otomatis & Validasi Stok Agregat:**
+  - `EloquentCartRepository`, `CartService`, dan endpoint `/api/v1/cart` + `/api/v1/cart/items/*` untuk tamu (`X-Guest-Token` / cookie `icl_guest_token`) dan user Sanctum (Bearer Token & Session).
+  - Dukungan beberapa konfigurasi add-on berbeda untuk varian sama (`configuration_hash`), validasi grup wajib/single/multiple, pengecekan stok agregat varian utama + `linked_variant_id`, dan *cart merge* otomatis saat login/register Web & API.
+- **Checkout Atomik, Idempotency & Lifecycle Pesanan:**
+  - `EloquentCheckoutRepository`, `EloquentOrderRepository`, `CheckoutService`, dan `OrderLifecycleService` dengan canonical locking order `variant_id ASC`, pemisahan pesanan per toko, `Idempotency-Key` + `request_hash` (replay 200 & conflict 409), `guest_access_token` sekali tampil, `stock_movements`, dan `order_status_histories`.
+  - `ReleaseExpiredReservationsJob`, perintah `commerce:release-expired-reservations` terjadwal per menit (`withoutOverlapping(5)`), serta endpoint `POST /api/v1/checkout`, `GET /api/v1/checkouts/{code}`, `GET /api/v1/orders`, `GET /api/v1/orders/{code}`, dan `POST /api/v1/orders/{code}/cancel`.
+  - Suite 7 tes wajib konkurensi paralel multi-proses pada MariaDB (`tests/Concurrency/StockAndCheckoutConcurrencyTest.php`) serta Feature tests `CartApiTest` dan `CheckoutAndOrderApiTest`.
+- **Storefront Full-Width Desktop & Integrasi UI Keranjang/Checkout:**
+  - Konversi layout storefront ke full-width fluid shell (`.icl-shell`) dengan grid katalog responsif hingga 5 kolom pada desktop lebar.
+  - Halaman `/cart` dan `/checkout` (`CheckoutPageController` + `CheckoutWorkbench.vue`), upgrade drawer keranjang offcanvas & `ProductDetailWorkbench.vue` ke `/api/v1/cart` real dengan manajemen `X-Guest-Token` otomatis (`guestToken.js`).

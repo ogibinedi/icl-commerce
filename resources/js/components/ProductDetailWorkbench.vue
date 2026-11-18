@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
+import apiClient from '../lib/apiClient';
 import { formatIdr } from '../lib/money';
 
 const props = defineProps({
@@ -14,7 +15,9 @@ const selectedSingleAddons = ref({});
 const selectedMultiAddons = ref({});
 const activeImageIndex = ref(0);
 const qty = ref(1);
+const isSubmittingCart = ref(false);
 const cartFeedback = ref('');
+const cartError = ref('');
 
 function initDefaultSelection() {
     const variants = props.product.variants || [];
@@ -160,6 +163,7 @@ watch(
         }
         qty.value = 1;
         cartFeedback.value = '';
+        cartError.value = '';
     },
     { immediate: true },
 );
@@ -251,23 +255,38 @@ function toggleMultiAddon(groupId, optionId) {
     cartFeedback.value = '';
 }
 
-function handleAddToCartPreview() {
-    if (!canPurchase.value || !selectedVariant.value) {
+async function handleAddToCart() {
+    if (!canPurchase.value || !selectedVariant.value || isSubmittingCart.value) {
         return;
     }
-    const addonSummary = selectedAddonOptions.value.length > 0
-        ? ` + [${selectedAddonOptions.value.map((o) => o.label).join(', ')}]`
-        : '';
-    cartFeedback.value = `Konfigurasi ${selectedVariant.value.sku}${addonSummary} (${qty.value} unit, total ${formatIdr(unitTotalPrice.value * qty.value)}) siap ditambahkan saat modul keranjang diaktifkan di Fase 3.`;
 
-    window.dispatchEvent(new CustomEvent('icl:cart-preview-add', {
-        detail: {
-            name: props.product.name,
-            sku: selectedVariant.value.sku,
-            qty: qty.value,
-            unitPrice: unitTotalPrice.value,
-        },
-    }));
+    isSubmittingCart.value = true;
+    cartFeedback.value = '';
+    cartError.value = '';
+
+    try {
+        const safeQty = Math.max(1, Math.min(Number(qty.value || 1), maxOrderQty.value || 1));
+        const addonOptionIds = selectedAddonOptions.value.map((opt) => Number(opt.id));
+
+        const res = await apiClient.post('/api/v1/cart/items', {
+            variant_id: Number(selectedVariant.value.id),
+            qty: safeQty,
+            addon_option_ids: addonOptionIds,
+        });
+
+        const updatedCart = res.data?.data ?? null;
+        window.dispatchEvent(new CustomEvent('icl:cart-updated', { detail: updatedCart }));
+
+        const addonSummary = selectedAddonOptions.value.length > 0
+            ? ` + ${selectedAddonOptions.value.map((o) => o.label).join(', ')}`
+            : '';
+
+        cartFeedback.value = `${selectedVariant.value.sku}${addonSummary} (${safeQty} unit) berhasil ditambahkan ke keranjang.`;
+    } catch (err) {
+        cartError.value = err?.message || 'Gagal menambahkan produk ke keranjang.';
+    } finally {
+        isSubmittingCart.value = false;
+    }
 }
 </script>
 
@@ -498,14 +517,15 @@ function handleAddToCartPreview() {
                 </div>
 
                 <div class="d-none d-md-flex align-items-center gap-2 mt-4">
-                    <div class="input-group" style="width: 132px;">
+                    <div class="input-group" style="width: 140px;">
                         <button
                             type="button"
                             class="btn btn-outline-secondary"
-                            :disabled="qty <= 1"
+                            aria-label="Kurangi jumlah"
+                            :disabled="qty <= 1 || isSubmittingCart"
                             @click="qty = Math.max(1, qty - 1)"
                         >
-                            <i class="fa-solid fa-minus"></i>
+                            <i class="fa-solid fa-minus" aria-hidden="true"></i>
                         </button>
                         <input
                             v-model.number="qty"
@@ -513,26 +533,29 @@ function handleAddToCartPreview() {
                             min="1"
                             :max="maxOrderQty || 1"
                             class="form-control text-center tabular-nums"
-                            aria-label="Jumlah"
+                            aria-label="Jumlah pembelian"
+                            :disabled="isSubmittingCart"
                         />
                         <button
                             type="button"
                             class="btn btn-outline-secondary"
-                            :disabled="!canPurchase || qty >= maxOrderQty"
+                            aria-label="Tambah jumlah"
+                            :disabled="!canPurchase || qty >= maxOrderQty || isSubmittingCart"
                             @click="qty += 1"
                         >
-                            <i class="fa-solid fa-plus"></i>
+                            <i class="fa-solid fa-plus" aria-hidden="true"></i>
                         </button>
                     </div>
 
                     <button
                         type="button"
                         class="btn btn-primary rounded-3 px-4 py-2 fw-semibold"
-                        :disabled="!canPurchase"
-                        @click="handleAddToCartPreview"
+                        :disabled="!canPurchase || isSubmittingCart"
+                        @click="handleAddToCart"
                     >
-                        <i class="fa-solid fa-cart-plus me-2"></i>
-                        {{ canPurchase ? 'Tambah ke Keranjang' : 'Stok Habis' }}
+                        <span v-if="isSubmittingCart" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                        <i v-else class="fa-solid fa-cart-plus me-2" aria-hidden="true"></i>
+                        {{ isSubmittingCart ? 'Menambahkan...' : (canPurchase ? 'Tambah ke Keranjang' : 'Stok Habis') }}
                     </button>
 
                     <button
@@ -540,15 +563,31 @@ function handleAddToCartPreview() {
                         class="btn btn-outline-secondary rounded-3 py-2"
                         :data-wishlist-toggle="product.id || product.slug"
                         :data-wishlist-name="product.name"
-                        title="Simpan ke Wishlist"
+                        aria-label="Simpan produk ke favorit"
+                        title="Simpan ke Favorit"
                     >
-                        <i class="fa-regular fa-heart"></i>
+                        <i class="fa-regular fa-heart" aria-hidden="true"></i>
                     </button>
                 </div>
 
-                <div v-if="cartFeedback" class="alert alert-success py-2 px-3 small mt-3 mb-0 rounded-3">
-                    <i class="fa-solid fa-circle-info me-1"></i>
-                    {{ cartFeedback }}
+                <div v-if="cartError" class="alert alert-danger py-2 px-3 small mt-3 mb-0 rounded-3" role="alert">
+                    <i class="fa-solid fa-triangle-exclamation me-1" aria-hidden="true"></i>
+                    {{ cartError }}
+                </div>
+
+                <div v-if="cartFeedback" class="alert alert-success py-2 px-3 small mt-3 mb-0 rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2" role="status">
+                    <span>
+                        <i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i>
+                        {{ cartFeedback }}
+                    </span>
+                    <span class="d-inline-flex gap-2">
+                        <a href="/cart" class="btn btn-sm btn-outline-success rounded-3 py-1 px-2 fw-semibold">
+                            Lihat Keranjang
+                        </a>
+                        <a href="/checkout" class="btn btn-sm btn-success rounded-3 py-1 px-2 fw-semibold">
+                            Checkout
+                        </a>
+                    </span>
                 </div>
 
                 <div class="d-flex flex-wrap gap-3 mt-4 pt-3 border-top small text-secondary">
@@ -595,12 +634,13 @@ function handleAddToCartPreview() {
             </div>
             <button
                 type="button"
-                class="btn btn-primary btn-sm rounded-3 px-3 py-2 fw-semibold"
-                :disabled="!canPurchase"
-                @click="handleAddToCartPreview"
+                class="btn btn-primary rounded-3 px-3 py-2 fw-semibold icl-touch-btn"
+                :disabled="!canPurchase || isSubmittingCart"
+                @click="handleAddToCart"
             >
-                <i class="fa-solid fa-cart-plus me-1"></i>
-                {{ canPurchase ? 'Tambah Keranjang' : 'Stok Habis' }}
+                <span v-if="isSubmittingCart" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                <i v-else class="fa-solid fa-cart-plus me-1" aria-hidden="true"></i>
+                {{ isSubmittingCart ? 'Menambahkan...' : (canPurchase ? 'Tambah Keranjang' : 'Stok Habis') }}
             </button>
         </div>
     </div>

@@ -117,4 +117,25 @@ class StorefrontAndAdminWebTest extends TestCase
             ->assertDontSee('Promo Pilihan Hari Ini')
             ->assertDontSee('Deal Of The Day');
     }
+
+    public function test_cart_and_checkout_pages_render_full_width_shell_and_vue_workbench(): void
+    {
+        Storage::fake('public');
+        $this->seed(DatabaseSeeder::class);
+
+        $this->get('/cart')
+            ->assertOk()
+            ->assertSee('icl-shell', false)
+            ->assertSee('checkout-workbench', false)
+            ->assertSee('Keranjang Belanja');
+
+        $customer = User::query()->where('email', 'pembeli@icl-commerce.local')->firstOrFail();
+
+        $this->actingAs($customer)
+            ->get('/checkout')
+            ->assertOk()
+            ->assertSee('icl-shell', false)
+            ->assertSee('checkout-workbench', false)
+            ->assertSee('pembeli@icl-commerce.local');
+    }
 }

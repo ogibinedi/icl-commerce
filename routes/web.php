@@ -3,6 +3,7 @@
 use App\Http\Controllers\Web\Auth\AccountController;
 use App\Http\Controllers\Web\Auth\LoginController;
 use App\Http\Controllers\Web\Auth\RegisterController;
+use App\Http\Controllers\Web\CheckoutPageController;
 use App\Http\Controllers\Web\SitemapController;
 use App\Http\Controllers\Web\StoreAdmin\ProductPageController as StoreAdminProductPageController;
 use App\Http\Controllers\Web\StorefrontController;
@@ -13,17 +14,19 @@ Route::get('/catalog', [StorefrontController::class, 'index'])->name('catalog');
 Route::get('/products/{slug}', [StorefrontController::class, 'show'])->name('products.show');
 Route::get('/stores/{slug}', [StorefrontController::class, 'store'])->name('stores.show');
 Route::get('/stores/{storeSlug}/products/{productSlug}', [StorefrontController::class, 'showInStore'])->name('stores.products.show');
+Route::get('/cart', [CheckoutPageController::class, 'cart'])->name('cart.index');
+Route::get('/checkout', [CheckoutPageController::class, 'checkout'])->name('checkout.index');
 Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [LoginController::class, 'create'])->name('login');
     Route::post('/login', [LoginController::class, 'store'])
-        ->middleware('throttle:auth')
+        ->middleware(['guest.token:optional', 'throttle:auth'])
         ->name('login.store');
 
     Route::get('/register', [RegisterController::class, 'create'])->name('register');
     Route::post('/register', [RegisterController::class, 'store'])
-        ->middleware('throttle:auth')
+        ->middleware(['guest.token:optional', 'throttle:auth'])
         ->name('register.store');
 });
 

@@ -110,7 +110,7 @@
         </div>
 
         <div class="row g-3 g-lg-4">
-            <aside class="col-12 col-lg-3">
+            <aside class="col-12 col-lg-3 col-xl-2">
                 <div class="icl-filter-card p-3 p-lg-4">
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <span class="fw-bold small text-dark d-inline-flex align-items-center gap-2">
@@ -201,7 +201,7 @@
                 </div>
             </aside>
 
-            <section class="col-12 col-lg-9">
+            <section class="col-12 col-lg-9 col-xl-10">
                 @if (count($products) === 0)
                     <div class="icl-surface-card p-5 text-center text-secondary">
                         <div class="rounded-circle bg-light d-inline-flex align-items-center justify-content-center mb-3" style="width: 64px; height: 64px;">
@@ -214,7 +214,7 @@
                         </a>
                     </div>
                 @else
-                    <div class="row row-cols-2 row-cols-md-3 g-3">
+                    <div class="row row-cols-2 row-cols-md-3 row-cols-xl-4 row-cols-xxl-5 g-3">
                         @foreach ($products as $product)
                             <div class="col">
                                 <x-product-card :product="$product" :eager="$loop->index < 3" />

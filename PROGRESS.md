@@ -8,7 +8,7 @@ Pelacakan status implementasi per fase pengembangan. Setiap fase hanya ditandai 
 | --- | --- | --- | --- |
 | Fase 1 | Fondasi, Arsitektur, Skema Inti, Auth & CI | **Selesai** | Commit `87877d8`, `2030d25`, `51e98a9`, `085ddf1` |
 | Fase 2 | Katalog Dinamis, Media WebP & SEO Storefront | **Selesai** | Commit `612cbac`, `c7293f4` + Storefront SSR & Admin UI |
-| Fase 3 | Keranjang, Stok Atomik & Checkout (Gerbang Utama) | Belum dimulai | Gerbang wajib sebelum fase pembayaran |
+| Fase 3 | Keranjang, Stok Atomik & Checkout (Gerbang Utama) | **Selesai** | Cart/Checkout API, Cart Merge, Add-on Stock Reservation, 7 Tes Konkurensi MariaDB & UI Full-Width |
 | Fase 4 | Pembayaran (Midtrans Snap & Transfer Manual) | Belum dimulai | Terblokir hingga Fase 3 hijau |
 | Fase 5 | Ongkir & Pengiriman (RajaOngkir Komerce) | Belum dimulai | - |
 | Fase 6 | Admin Toko, Audit Trail & Notifikasi Queue | Belum dimulai | - |
@@ -31,12 +31,12 @@ Pelacakan status implementasi per fase pengembangan. Setiap fase hanya ditandai 
 - [x] **2B — REST API Publik Katalog:** `PublicCatalogService`, `PublicCatalogFilterRequest`, DTO ringan `PublicProductSummaryResource`, `PublicProductDetailResource` (`variant_axes`, `specifications`, `available_stock`), serta endpoint `/api/v1/categories`, `/api/v1/categories/{slug}/attributes`, `/api/v1/stores/{slug}`, `/api/v1/products`, dan `/api/v1/products/{slug}`.
 - [x] **2C — Storefront Blade SSR, Vue 3, SEO & Web Admin Produk:** `StorefrontController`, `SitemapController`, `StoreAdmin\ProductPageController`, komponen `x-product-card`, `ProductDetailWorkbench.vue` (pemilih varian mix-and-match, grup add-on komponen berdiri sendiri, galeri WebP, sticky mobile CTA), `StoreProductManager.vue` (generator kombinasi harga, penambahan opsi atribut custom, builder add-on tertaut stok SKU, upload WebP), meta OpenGraph, Schema.org JSON-LD, `/sitemap.xml`, dan `DemoProductSeeder`.
 
-### Fase 3 — Keranjang, Stok Atomik & Checkout — Gerbang Utama (`Belum dimulai`)
+### Fase 3 — Keranjang, Stok Atomik & Checkout — Gerbang Utama (`Selesai`)
 
-- [ ] Keranjang tamu (`X-Guest-Token` / cookie) + user login + *cart merge* saat login/register (termasuk snapshot & tautan `linked_variant_id` untuk add-on modular di `cart_item_addons` & `order_item_addons`).
-- [ ] `InventoryRepository` atomik (`reserveStock`, `releaseReservedStock`, `deductShippedStock`, `adjustOnHandStock`) dengan canonical ordering `variant_id ASC`.
-- [ ] `CheckoutService` dengan `Idempotency-Key` + `request_hash`, pembuatan `checkouts -> orders`, `stock_movements`, `order_status_histories`, dan job pelepas reservasi kedaluwarsa.
-- [ ] 7 tes wajib konkurensi, idempotency, deadlock, kedaluwarsa, dan state transition hijau pada MariaDB.
+- [x] Keranjang tamu (`X-Guest-Token` / cookie `icl_guest_token`) + user login (Bearer Token & Session) + *cart merge* otomatis saat login/register Web & API (termasuk `configuration_hash`, snapshot & tautan `linked_variant_id` untuk add-on modular di `cart_item_addons` & `order_item_addons`).
+- [x] `InventoryRepository` atomik (`reserveStock`, `releaseReservedStock`, `deductShippedStock`, `adjustOnHandStock`) dengan canonical ordering `variant_id ASC` untuk varian utama maupun komponen add-on tertaut.
+- [x] `CheckoutService` dengan `Idempotency-Key` + `request_hash` (replay 200 & conflict 409 bebas gap-lock deadlock), pemisahan `checkouts -> orders` per toko, `guest_access_token` sekali tampil, `stock_movements`, `order_status_histories`, `OrderLifecycleService` (`lockForUpdate()`), `ReleaseExpiredReservationsJob`, dan perintah terjadwal `commerce:release-expired-reservations`.
+- [x] 7 tes wajib konkurensi paralel multi-proses, idempotency, deadlock, kedaluwarsa, race payment-vs-expiry, dan state transition hijau pada MariaDB (`tests/Concurrency/StockAndCheckoutConcurrencyTest.php`), plus integrasi UI Storefront full-width (`/cart`, `/checkout`, drawer keranjang live, dan PDP).
 
 ### Fase 4 — Pembayaran (`Belum dimulai`)
 

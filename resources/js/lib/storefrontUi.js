@@ -1,8 +1,11 @@
 import { Toast } from 'bootstrap';
+import apiClient from './apiClient';
 import { formatIdr } from './money';
 
 const WISHLIST_STORAGE_KEY = 'icl_wishlist_preview';
-const CART_STORAGE_KEY = 'icl_cart_preview';
+
+let currentCart = null;
+let cartBusy = false;
 
 function readJsonArray(key) {
     try {
@@ -22,7 +25,7 @@ function writeJsonArray(key, value) {
     }
 }
 
-function showPreviewToast(message) {
+function showStatusToast(message) {
     const toastEl = document.getElementById('iclPreviewToast');
     const bodyEl = document.getElementById('iclPreviewToastBody');
     if (!toastEl || !bodyEl) {
@@ -30,7 +33,16 @@ function showPreviewToast(message) {
     }
 
     bodyEl.textContent = message;
-    Toast.getOrCreateInstance(toastEl, { delay: 2600 }).show();
+    Toast.getOrCreateInstance(toastEl, { delay: 2800 }).show();
+}
+
+function escapeHtml(text) {
+    return String(text)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
 }
 
 function syncWishlistUi() {
@@ -78,35 +90,51 @@ function initWishlistPreview() {
         syncWishlistUi();
 
         const name = btn.dataset.wishlistName || 'Produk';
-        showPreviewToast(
+        showStatusToast(
             exists
-                ? `${name} dihapus dari Wishlist (preview).`
-                : `${name} disimpan ke Wishlist (preview).`,
+                ? `${name} dihapus dari daftar favorit lokal.`
+                : `${name} disimpan ke daftar favorit lokal.`,
         );
     });
 }
 
-function syncCartPreviewUi() {
-    const items = readJsonArray(CART_STORAGE_KEY);
-    const totalQty = items.reduce((sum, item) => sum + Number(item.qty || 1), 0);
-    const subtotal = items.reduce(
-        (sum, item) => sum + Number(item.unitPrice || 0) * Number(item.qty || 1),
-        0,
-    );
-
+function renderCartDrawer({ loading = false, error = '', cart = currentCart } = {}) {
+    const totalQty = Number(cart?.total_qty || 0);
     document.querySelectorAll('[data-cart-count]').forEach((el) => {
         el.textContent = String(totalQty);
     });
 
-    const listEl = document.getElementById('iclCartPreviewList');
-    const emptyEl = document.getElementById('iclCartPreviewEmpty');
-    const summaryEl = document.getElementById('iclCartPreviewSummary');
-    const subtotalEl = document.getElementById('iclCartPreviewSubtotal');
+    const loadingEl = document.getElementById('iclCartLoading');
+    const errorEl = document.getElementById('iclCartError');
+    const errorMsgEl = document.getElementById('iclCartErrorMessage');
+    const emptyEl = document.getElementById('iclCartEmpty');
+    const listEl = document.getElementById('iclCartList');
+    const summaryEl = document.getElementById('iclCartSummary');
+    const subtotalEl = document.getElementById('iclCartSubtotal');
 
     if (!listEl || !emptyEl || !summaryEl || !subtotalEl) {
         return;
     }
 
+    if (loadingEl) {
+        loadingEl.classList.toggle('d-none', !loading);
+    }
+
+    if (errorEl) {
+        errorEl.classList.toggle('d-none', !error);
+        if (errorMsgEl && error) {
+            errorMsgEl.textContent = error;
+        }
+    }
+
+    if (loading) {
+        emptyEl.classList.add('d-none');
+        listEl.innerHTML = '';
+        summaryEl.classList.add('d-none');
+        return;
+    }
+
+    const items = Array.isArray(cart?.items) ? cart.items : [];
     if (items.length === 0) {
         listEl.innerHTML = '';
         emptyEl.classList.remove('d-none');
@@ -116,84 +144,174 @@ function syncCartPreviewUi() {
 
     emptyEl.classList.add('d-none');
     summaryEl.classList.remove('d-none');
-    subtotalEl.textContent = formatIdr(subtotal);
+    subtotalEl.textContent = formatIdr(Number(cart?.subtotal || 0));
 
     listEl.innerHTML = items
-        .map(
-            (item, idx) => `
-            <div class="d-flex align-items-start justify-content-between gap-2 p-2 border rounded bg-light-subtle">
-                <div class="min-w-0">
-                    <div class="fw-semibold small text-truncate">${escapeHtml(item.name || 'Produk')}</div>
-                    <div class="text-secondary" style="font-size: 0.75rem;">
-                        SKU: ${escapeHtml(item.sku || '-')} &bull; ${Number(item.qty || 1)} unit
+        .map((item) => {
+            const addonsHtml = Array.isArray(item.addons) && item.addons.length > 0
+                ? `<div class="d-flex flex-wrap gap-1 mt-1">${item.addons
+                    .map(
+                        (addon) =>
+                            `<span class="badge text-bg-light border text-secondary fw-normal" style="font-size: 0.7rem;">+${escapeHtml(addon.label || '')}</span>`,
+                    )
+                    .join('')}</div>`
+                : '';
+
+            const stockWarnHtml = !item.in_stock
+                ? `<div class="small text-danger fw-semibold mt-1"><i class="fa-solid fa-triangle-exclamation me-1" aria-hidden="true"></i>Stok tersedia: ${Number(item.available_stock || 0)}</div>`
+                : '';
+
+            return `
+                <div class="p-2 p-sm-3 border rounded-3 bg-white">
+                    <div class="d-flex align-items-start justify-content-between gap-2">
+                        <div class="min-w-0">
+                            <a href="/products/${encodeURIComponent(item.product_slug || '')}" class="fw-semibold small text-dark text-decoration-none d-block text-truncate">
+                                ${escapeHtml(item.product_name || 'Produk')}
+                            </a>
+                            <div class="text-secondary" style="font-size: 0.75rem;">
+                                SKU: ${escapeHtml(item.sku || '-')}
+                            </div>
+                            ${addonsHtml}
+                            ${stockWarnHtml}
+                        </div>
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-secondary border-0 icl-touch-btn"
+                            data-cart-remove-id="${Number(item.id)}"
+                            aria-label="Hapus ${escapeHtml(item.product_name || 'item')} dari keranjang"
+                            ${cartBusy ? 'disabled' : ''}
+                        >
+                            <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+                        </button>
                     </div>
-                    <div class="fw-bold text-primary small tabular-nums mt-1">
-                        ${formatIdr(Number(item.unitPrice || 0) * Number(item.qty || 1))}
+                    <div class="d-flex align-items-center justify-content-between gap-2 mt-2 pt-2 border-top">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Atur jumlah item">
+                            <button
+                                type="button"
+                                class="btn btn-outline-secondary px-2"
+                                style="min-width: 36px; min-height: 36px;"
+                                data-cart-qty-id="${Number(item.id)}"
+                                data-cart-qty-next="${Math.max(0, Number(item.qty || 1) - 1)}"
+                                aria-label="Kurangi jumlah"
+                                ${cartBusy ? 'disabled' : ''}
+                            >
+                                <i class="fa-solid fa-minus" aria-hidden="true"></i>
+                            </button>
+                            <span class="btn btn-light border-top border-bottom px-3 fw-semibold tabular-nums" style="pointer-events: none;">
+                                ${Number(item.qty || 1)}
+                            </span>
+                            <button
+                                type="button"
+                                class="btn btn-outline-secondary px-2"
+                                style="min-width: 36px; min-height: 36px;"
+                                data-cart-qty-id="${Number(item.id)}"
+                                data-cart-qty-next="${Number(item.qty || 1) + 1}"
+                                aria-label="Tambah jumlah"
+                                ${cartBusy || Number(item.qty || 1) >= Number(item.available_stock || 0) ? 'disabled' : ''}
+                            >
+                                <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        <div class="fw-bold text-primary small tabular-nums">
+                            ${formatIdr(Number(item.subtotal || 0))}
+                        </div>
                     </div>
                 </div>
-                <button
-                    type="button"
-                    class="btn btn-sm btn-outline-secondary border-0 py-0 px-1"
-                    data-cart-remove="${idx}"
-                    aria-label="Hapus item preview"
-                >
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-        `,
-        )
+            `;
+        })
         .join('');
 }
 
-function escapeHtml(text) {
-    return String(text)
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&#039;');
+async function fetchLiveCart({ showLoading = false } = {}) {
+    if (showLoading) {
+        renderCartDrawer({ loading: true });
+    }
+
+    try {
+        const res = await apiClient.get('/api/v1/cart');
+        currentCart = res.data?.data ?? null;
+        renderCartDrawer({ loading: false, error: '', cart: currentCart });
+    } catch (err) {
+        renderCartDrawer({
+            loading: false,
+            error: err?.message || 'Gagal memuat keranjang belanja.',
+            cart: currentCart,
+        });
+    }
 }
 
-function initCartPreview() {
-    syncCartPreviewUi();
+async function mutateCartQty(cartItemId, nextQty) {
+    if (cartBusy) {
+        return;
+    }
 
-    window.addEventListener('icl:cart-preview-add', (event) => {
-        const detail = event.detail;
-        if (!detail || !detail.sku) {
-            return;
-        }
+    cartBusy = true;
+    renderCartDrawer({ loading: false, error: '', cart: currentCart });
 
-        const items = readJsonArray(CART_STORAGE_KEY);
-        const existing = items.find(
-            (item) => item.sku === detail.sku && Number(item.unitPrice) === Number(detail.unitPrice),
-        );
+    try {
+        const res = nextQty <= 0
+            ? await apiClient.delete(`/api/v1/cart/items/${cartItemId}`)
+            : await apiClient.patch(`/api/v1/cart/items/${cartItemId}`, { qty: nextQty });
 
-        if (existing) {
-            existing.qty = Number(existing.qty || 1) + Number(detail.qty || 1);
+        currentCart = res.data?.data ?? null;
+        window.dispatchEvent(new CustomEvent('icl:cart-updated', { detail: currentCart }));
+        showStatusToast(nextQty <= 0 ? 'Item dihapus dari keranjang.' : 'Jumlah item diperbarui.');
+    } catch (err) {
+        renderCartDrawer({
+            loading: false,
+            error: err?.message || 'Gagal memperbarui keranjang.',
+            cart: currentCart,
+        });
+        showStatusToast(err?.message || 'Gagal memperbarui keranjang.');
+    } finally {
+        cartBusy = false;
+        renderCartDrawer({ loading: false, cart: currentCart });
+    }
+}
+
+function initLiveCartDrawer() {
+    fetchLiveCart({ showLoading: false });
+
+    const offcanvasEl = document.getElementById('cartOffcanvas');
+    if (offcanvasEl) {
+        offcanvasEl.addEventListener('show.bs.offcanvas', () => {
+            fetchLiveCart({ showLoading: currentCart === null });
+        });
+    }
+
+    window.addEventListener('icl:cart-updated', (event) => {
+        if (event.detail && typeof event.detail === 'object') {
+            currentCart = event.detail;
+            renderCartDrawer({ loading: false, error: '', cart: currentCart });
         } else {
-            items.push({
-                name: detail.name,
-                sku: detail.sku,
-                qty: Number(detail.qty || 1),
-                unitPrice: Number(detail.unitPrice || 0),
-            });
+            fetchLiveCart({ showLoading: false });
         }
-
-        writeJsonArray(CART_STORAGE_KEY, items);
-        syncCartPreviewUi();
     });
 
     document.addEventListener('click', (event) => {
-        const removeBtn = event.target.closest('[data-cart-remove]');
-        if (!removeBtn) {
+        const retryBtn = event.target.closest('[data-cart-retry]');
+        if (retryBtn) {
+            fetchLiveCart({ showLoading: true });
             return;
         }
 
-        const idx = Number(removeBtn.dataset.cartRemove);
-        const items = readJsonArray(CART_STORAGE_KEY);
-        items.splice(idx, 1);
-        writeJsonArray(CART_STORAGE_KEY, items);
-        syncCartPreviewUi();
+        const removeBtn = event.target.closest('[data-cart-remove-id]');
+        if (removeBtn) {
+            const id = Number(removeBtn.dataset.cartRemoveId);
+            if (id > 0) {
+                mutateCartQty(id, 0);
+            }
+            return;
+        }
+
+        const qtyBtn = event.target.closest('[data-cart-qty-id]');
+        if (qtyBtn) {
+            const id = Number(qtyBtn.dataset.cartQtyId);
+            const nextQty = Number(qtyBtn.dataset.cartQtyNext);
+            if (id > 0) {
+                mutateCartQty(id, nextQty);
+            }
+        }
     });
 }
 
@@ -258,7 +376,7 @@ function initNewsletterPreview() {
             return;
         }
 
-        feedback.textContent = `Terima kasih! ${email} tercatat untuk preview update promo ICL Commerce.`;
+        feedback.textContent = `Terima kasih! ${email} tercatat untuk daftar pembaruan promo ICL Commerce.`;
         feedback.classList.remove('d-none');
         if (input) {
             input.value = '';
@@ -268,7 +386,7 @@ function initNewsletterPreview() {
 
 export function initStorefrontUi() {
     initWishlistPreview();
-    initCartPreview();
+    initLiveCartDrawer();
     initDealCountdown();
     initRailScrollers();
     initNewsletterPreview();
