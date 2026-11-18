@@ -4,6 +4,7 @@ namespace App\Repositories\Eloquent;
 
 use App\Models\Inventory;
 use App\Repositories\Contracts\InventoryRepositoryContract;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class EloquentInventoryRepository implements InventoryRepositoryContract
@@ -20,6 +21,22 @@ class EloquentInventoryRepository implements InventoryRepositoryContract
     public function findByVariantId(int $variantId): ?Inventory
     {
         return Inventory::query()->where('variant_id', $variantId)->first();
+    }
+
+    /**
+     * @param  list<int>  $variantIds
+     * @return Collection<int, Inventory>
+     */
+    public function findManyByVariantIds(array $variantIds): Collection
+    {
+        if ($variantIds === []) {
+            return collect();
+        }
+
+        return Inventory::query()
+            ->whereIn('variant_id', array_values(array_unique($variantIds)))
+            ->get()
+            ->keyBy('variant_id');
     }
 
     public function reserveStock(int $variantId, int $qty): bool

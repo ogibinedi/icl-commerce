@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CartItem extends Model
 {
@@ -13,6 +14,7 @@ class CartItem extends Model
     protected $fillable = [
         'cart_id',
         'variant_id',
+        'configuration_hash',
         'qty',
         'note',
     ];
@@ -35,5 +37,10 @@ class CartItem extends Model
     public function variant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class, 'variant_id');
+    }
+
+    public function addons(): HasMany
+    {
+        return $this->hasMany(CartItemAddon::class);
     }
 }

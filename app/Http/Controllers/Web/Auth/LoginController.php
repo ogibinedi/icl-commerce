@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Web\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Services\AuthService;
+use App\Services\CartService;
+use App\Support\GuestToken;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -14,6 +16,7 @@ class LoginController extends Controller
 {
     public function __construct(
         private readonly AuthService $authService,
+        private readonly CartService $cartService,
     ) {}
 
     public function create(): View
@@ -28,6 +31,8 @@ class LoginController extends Controller
             $credentials['email'],
             $credentials['password'],
         );
+
+        $this->cartService->mergeGuestCartIntoUser($user, GuestToken::hashFromRequest($request));
 
         Auth::guard('web')->login($user, (bool) ($credentials['remember'] ?? false));
         $request->session()->regenerate();

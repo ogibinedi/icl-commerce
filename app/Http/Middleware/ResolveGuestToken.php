@@ -13,6 +13,15 @@ class ResolveGuestToken
 {
     public function handle(Request $request, Closure $next, string $mode = 'optional'): Response
     {
+        $user = $request->user();
+        if ($user === null) {
+            $sanctumUser = $request->user('sanctum');
+            if ($sanctumUser !== null) {
+                $user = $sanctumUser;
+                $request->setUserResolver(static fn () => $sanctumUser);
+            }
+        }
+
         $headerName = (string) config('commerce.guest.token_header', 'X-Guest-Token');
         $cookieName = (string) config('commerce.guest.cookie_name', 'icl_guest_token');
 
@@ -25,7 +34,7 @@ class ResolveGuestToken
         if (GuestToken::isValid($raw)) {
             $request->attributes->set(GuestToken::REQUEST_RAW_KEY, $raw);
             $request->attributes->set(GuestToken::REQUEST_HASH_KEY, GuestToken::hash($raw));
-        } elseif ($mode === 'required' && $request->user() === null) {
+        } elseif ($mode === 'required' && $user === null) {
             return ApiResponse::error(
                 ApiErrorCode::UNAUTHENTICATED,
                 'Autentikasi atau header X-Guest-Token yang valid diperlukan.',

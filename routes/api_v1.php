@@ -6,7 +6,10 @@ use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
 use App\Http\Controllers\Api\V1\Auth\RegisterController;
+use App\Http\Controllers\Api\V1\CartController;
+use App\Http\Controllers\Api\V1\CheckoutController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\Public\CategoryController as PublicCategoryController;
 use App\Http\Controllers\Api\V1\Public\ProductController as PublicProductController;
 use App\Http\Controllers\Api\V1\Public\StoreController as PublicStoreController;
@@ -31,11 +34,11 @@ Route::middleware('throttle:api')->group(function (): void {
 
 Route::prefix('auth')->name('auth.')->group(function (): void {
     Route::post('/register', RegisterController::class)
-        ->middleware('throttle:auth')
+        ->middleware(['guest.token:optional', 'throttle:auth'])
         ->name('register');
 
     Route::post('/login', LoginController::class)
-        ->middleware('throttle:auth')
+        ->middleware(['guest.token:optional', 'throttle:auth'])
         ->name('login');
 
     Route::post('/logout', LogoutController::class)
@@ -46,7 +49,39 @@ Route::prefix('auth')->name('auth.')->group(function (): void {
 Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
     Route::get('/me', [MeController::class, 'show'])->name('me.show');
     Route::put('/me', [MeController::class, 'update'])->name('me.update');
+    Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
 });
+
+Route::prefix('cart')
+    ->name('cart.')
+    ->middleware(['guest.token:required', 'throttle:api'])
+    ->group(function (): void {
+        Route::get('/', [CartController::class, 'show'])->name('show');
+        Route::post('/items', [CartController::class, 'storeItem'])->name('items.store');
+        Route::patch('/items/{cartItemId}', [CartController::class, 'updateItem'])
+            ->whereNumber('cartItemId')
+            ->name('items.update');
+        Route::delete('/items/{cartItemId}', [CartController::class, 'destroyItem'])
+            ->whereNumber('cartItemId')
+            ->name('items.destroy');
+        Route::delete('/', [CartController::class, 'clear'])->name('clear');
+    });
+
+Route::post('/checkout', [CheckoutController::class, 'store'])
+    ->middleware(['guest.token:required', 'throttle:checkout'])
+    ->name('checkout.store');
+
+Route::get('/checkouts/{code}', [CheckoutController::class, 'show'])
+    ->middleware(['guest.token:optional', 'throttle:guest-lookup'])
+    ->name('checkouts.show');
+
+Route::get('/orders/{code}', [OrderController::class, 'show'])
+    ->middleware(['guest.token:optional', 'throttle:guest-lookup'])
+    ->name('orders.show');
+
+Route::post('/orders/{code}/cancel', [OrderController::class, 'cancel'])
+    ->middleware(['guest.token:optional', 'throttle:api'])
+    ->name('orders.cancel');
 
 Route::prefix('admin')
     ->name('admin.')
