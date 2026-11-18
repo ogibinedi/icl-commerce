@@ -2,11 +2,13 @@
 
 namespace App\Providers;
 
+use App\View\Composers\StorefrontNavigationComposer;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -26,6 +28,8 @@ class AppServiceProvider extends ServiceProvider
     {
         JsonResource::withoutWrapping();
         Paginator::useBootstrapFive();
+
+        View::composer('layouts.app', StorefrontNavigationComposer::class);
 
         $this->configureRateLimiting();
     }

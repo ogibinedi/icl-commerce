@@ -580,22 +580,27 @@ onMounted(fetchProducts);
 
 <template>
     <div>
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-            <div>
-                <h1 class="h5 fw-bold mb-0">Kelola Produk: {{ store.name }}</h1>
-                <div class="small text-secondary">Peran: {{ store.role }}</div>
+        <div class="icl-surface-card p-3 p-md-4 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2" style="background: linear-gradient(125deg, #ffffff 0%, #eef5ee 100%);">
+            <div class="d-flex align-items-center gap-3">
+                <div class="icl-brand-mark">
+                    <i class="fa-solid fa-boxes-stacked"></i>
+                </div>
+                <div>
+                    <h1 class="h5 fw-bold mb-0">Kelola Produk: {{ store.name }}</h1>
+                    <div class="small text-secondary">Peran: <strong class="text-primary">{{ store.role }}</strong></div>
+                </div>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" @click="openCreateForm">
+            <button type="button" class="btn btn-primary btn-sm rounded-3 px-3 py-2 fw-semibold" @click="openCreateForm">
                 <i class="fa-solid fa-plus me-1"></i>
                 Tambah Produk
             </button>
         </div>
 
-        <div v-if="alertMessage" class="alert py-2 px-3 small" :class="`alert-${alertType}`">
+        <div v-if="alertMessage" class="alert py-2 px-3 small rounded-3" :class="`alert-${alertType}`">
             {{ alertMessage }}
         </div>
 
-        <div v-if="showForm" class="bg-white border rounded p-4 mb-4">
+        <div v-if="showForm" class="icl-surface-card p-4 mb-4">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h2 class="h6 fw-bold mb-0">
                     {{ editingProductId ? 'Ubah Produk' : 'Tambah Produk Baru' }}
@@ -900,7 +905,7 @@ onMounted(fetchProducts);
             </form>
         </div>
 
-        <div v-if="stockTarget" class="bg-white border rounded p-3 mb-3">
+        <div v-if="stockTarget" class="icl-surface-card p-3 p-md-4 mb-3">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <strong class="small">Sesuaikan Stok SKU: {{ stockTarget.sku }}</strong>
                 <button type="button" class="btn btn-sm btn-outline-secondary" @click="stockTarget = null">Tutup</button>
@@ -930,7 +935,7 @@ onMounted(fetchProducts);
             </div>
         </div>
 
-        <div v-if="imageTargetProduct" class="bg-white border rounded p-3 mb-3">
+        <div v-if="imageTargetProduct" class="icl-surface-card p-3 p-md-4 mb-3">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <strong class="small">Galeri Foto WebP: {{ imageTargetProduct.name }}</strong>
                 <button type="button" class="btn btn-sm btn-outline-secondary" @click="imageTargetProduct = null">Tutup</button>
@@ -962,7 +967,7 @@ onMounted(fetchProducts);
             </div>
         </div>
 
-        <div class="bg-white border rounded p-3">
+        <div class="icl-surface-card p-3 p-md-4">
             <div class="input-group input-group-sm mb-3" style="max-width: 340px;">
                 <input
                     v-model="search"

@@ -259,14 +259,29 @@ function handleAddToCartPreview() {
         ? ` + [${selectedAddonOptions.value.map((o) => o.label).join(', ')}]`
         : '';
     cartFeedback.value = `Konfigurasi ${selectedVariant.value.sku}${addonSummary} (${qty.value} unit, total ${formatIdr(unitTotalPrice.value * qty.value)}) siap ditambahkan saat modul keranjang diaktifkan di Fase 3.`;
+
+    window.dispatchEvent(new CustomEvent('icl:cart-preview-add', {
+        detail: {
+            name: props.product.name,
+            sku: selectedVariant.value.sku,
+            qty: qty.value,
+            unitPrice: unitTotalPrice.value,
+        },
+    }));
 }
 </script>
 
 <template>
     <div class="row g-4">
         <div class="col-12 col-md-5">
-            <div class="bg-white border rounded p-3">
-                <div class="pdp-gallery-main rounded border mb-2 d-flex align-items-center justify-content-center">
+            <div class="icl-surface-card p-3 p-lg-4">
+                <div class="pdp-gallery-main border mb-3 d-flex align-items-center justify-content-center position-relative">
+                    <span
+                        v-if="maxOrderQty > 0"
+                        class="badge bg-success-subtle text-primary rounded-pill position-absolute top-0 start-0 m-3 px-3 py-2 fw-semibold"
+                    >
+                        <i class="fa-solid fa-circle-check me-1"></i>Stok Ready
+                    </span>
                     <img
                         v-if="activeImage"
                         :src="activeImage.url_medium || activeImage.url_original"
@@ -286,7 +301,7 @@ function handleAddToCartPreview() {
                         v-for="(img, idx) in displayedImages"
                         :key="img.id"
                         type="button"
-                        class="btn btn-light border rounded pdp-thumb-btn"
+                        class="btn btn-light border pdp-thumb-btn"
                         :class="{ 'is-active': idx === activeImageIndex }"
                         :aria-label="`Foto ${idx + 1}`"
                         @click="activeImageIndex = idx"
@@ -304,24 +319,35 @@ function handleAddToCartPreview() {
         </div>
 
         <div class="col-12 col-md-7">
-            <div class="bg-white border rounded p-4 mb-3">
+            <div class="icl-surface-card p-4 mb-3">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                    <span class="badge text-bg-light border text-secondary">
+                    <span class="badge bg-success-subtle text-primary rounded-pill px-3 py-1 fw-semibold">
                         {{ product.category?.name }}
                     </span>
                     <a
                         v-if="product.store"
                         :href="`/stores/${product.store.slug}`"
-                        class="text-decoration-none small text-secondary"
+                        class="badge bg-light text-dark border rounded-pill text-decoration-none px-3 py-2 fw-medium"
                     >
-                        <i class="fa-solid fa-store me-1"></i>
+                        <i class="fa-solid fa-store text-primary me-1"></i>
                         {{ product.store.name }}
                     </a>
                 </div>
 
-                <h1 class="h4 fw-bold mb-2">{{ product.name }}</h1>
+                <h1 class="h4 fw-bold mb-2 text-dark">{{ product.name }}</h1>
 
-                <div class="d-flex flex-wrap align-items-baseline gap-2 mb-3">
+                <div class="d-flex align-items-center gap-2 mb-3 small">
+                    <span class="icl-rating-stars" aria-hidden="true">
+                        <i class="fa-solid fa-star"></i>
+                        <i class="fa-solid fa-star"></i>
+                        <i class="fa-solid fa-star"></i>
+                        <i class="fa-solid fa-star"></i>
+                        <i class="fa-solid fa-star-half-stroke"></i>
+                    </span>
+                    <span class="text-secondary">4.8 &bull; Ulasan pembeli (Preview)</span>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-baseline gap-2 mb-3 p-3 rounded-3" style="background-color: #f4f8f5;">
                     <div class="fs-3 fw-bold text-primary tabular-nums">
                         {{ formatIdr(unitTotalPrice) }}
                     </div>
@@ -332,18 +358,18 @@ function handleAddToCartPreview() {
 
                 <div v-if="selectedVariant" class="d-flex flex-wrap gap-3 small text-secondary mb-3 pb-3 border-bottom tabular-nums">
                     <span>
-                        <i class="fa-solid fa-barcode me-1"></i>
+                        <i class="fa-solid fa-barcode text-primary me-1"></i>
                         SKU: <strong class="text-dark">{{ selectedVariant.sku }}</strong>
                     </span>
                     <span>
-                        <i class="fa-solid fa-boxes-stacked me-1"></i>
+                        <i class="fa-solid fa-boxes-stacked text-primary me-1"></i>
                         Stok:
                         <strong :class="maxOrderQty > 0 ? 'text-success' : 'text-danger'">
                             {{ maxOrderQty > 0 ? `${maxOrderQty} tersedia` : 'Habis' }}
                         </strong>
                     </span>
                     <span v-if="product.requires_shipping">
-                        <i class="fa-solid fa-weight-hanging me-1"></i>
+                        <i class="fa-solid fa-weight-hanging text-primary me-1"></i>
                         Berat kirim: <strong class="text-dark">{{ totalWeightGrams }} g</strong>
                     </span>
                 </div>
@@ -352,19 +378,19 @@ function handleAddToCartPreview() {
                     <div v-for="axis in product.variant_axes" :key="axis.code" class="mb-3">
                         <div class="small text-secondary mb-2">
                             <span class="fw-semibold text-dark">{{ axis.name }}:</span>
-                            <span class="ms-1">{{ selectedOptionLabel(axis) }}</span>
+                            <span class="ms-1 text-primary fw-semibold">{{ selectedOptionLabel(axis) }}</span>
                         </div>
                         <div class="d-flex flex-wrap gap-2">
                             <button
                                 v-for="opt in axis.options"
                                 :key="opt.code"
                                 type="button"
-                                class="btn btn-sm"
+                                class="btn btn-sm rounded-3 px-3"
                                 :class="[
                                     selectedOptions[axis.code] === opt.code
-                                        ? 'btn-primary'
+                                        ? 'btn-primary fw-semibold'
                                         : optionState(axis.code, opt.code).inStock
-                                            ? 'btn-outline-secondary'
+                                            ? 'btn-outline-secondary bg-white'
                                             : 'btn-outline-secondary opacity-50',
                                 ]"
                                 :style="!optionState(axis.code, opt.code).matchesOtherAxes && selectedOptions[axis.code] !== opt.code ? 'border-style: dashed;' : ''"
@@ -392,7 +418,7 @@ function handleAddToCartPreview() {
                             <div class="small fw-semibold text-dark">
                                 {{ group.name }}
                             </div>
-                            <span class="badge text-bg-light border text-secondary">
+                            <span class="badge bg-light border text-secondary rounded-pill">
                                 {{ group.is_required ? 'Wajib pilih' : 'Opsional' }}
                             </span>
                         </div>
@@ -401,8 +427,8 @@ function handleAddToCartPreview() {
                             <button
                                 v-if="!group.is_required"
                                 type="button"
-                                class="btn btn-sm"
-                                :class="selectedSingleAddons[group.id] === null ? 'btn-primary' : 'btn-outline-secondary'"
+                                class="btn btn-sm rounded-3"
+                                :class="selectedSingleAddons[group.id] === null ? 'btn-primary fw-semibold' : 'btn-outline-secondary bg-white'"
                                 @click="selectSingleAddon(group.id, null)"
                             >
                                 Tanpa Tambahan (+Rp 0)
@@ -412,12 +438,12 @@ function handleAddToCartPreview() {
                                 v-for="opt in group.options"
                                 :key="opt.id"
                                 type="button"
-                                class="btn btn-sm text-start"
+                                class="btn btn-sm rounded-3 text-start"
                                 :class="[
                                     selectedSingleAddons[group.id] === opt.id
-                                        ? 'btn-primary'
+                                        ? 'btn-primary fw-semibold'
                                         : opt.in_stock
-                                            ? 'btn-outline-secondary'
+                                            ? 'btn-outline-secondary bg-white'
                                             : 'btn-outline-secondary opacity-50',
                                 ]"
                                 :disabled="!opt.in_stock"
@@ -442,9 +468,9 @@ function handleAddToCartPreview() {
                             <label
                                 v-for="opt in group.options"
                                 :key="opt.id"
-                                class="border rounded px-3 py-2 d-flex align-items-center justify-content-between gap-2 small"
+                                class="border rounded-3 px-3 py-2 d-flex align-items-center justify-content-between gap-2 small"
                                 :class="{
-                                    'border-primary bg-light': (selectedMultiAddons[group.id] || []).includes(opt.id),
+                                    'border-primary bg-success-subtle': (selectedMultiAddons[group.id] || []).includes(opt.id),
                                     'opacity-50': !opt.in_stock,
                                 }"
                                 style="cursor: pointer;"
@@ -472,7 +498,7 @@ function handleAddToCartPreview() {
                 </div>
 
                 <div class="d-none d-md-flex align-items-center gap-2 mt-4">
-                    <div class="input-group" style="width: 130px;">
+                    <div class="input-group" style="width: 132px;">
                         <button
                             type="button"
                             class="btn btn-outline-secondary"
@@ -501,29 +527,45 @@ function handleAddToCartPreview() {
 
                     <button
                         type="button"
-                        class="btn btn-primary px-4"
+                        class="btn btn-primary rounded-3 px-4 py-2 fw-semibold"
                         :disabled="!canPurchase"
                         @click="handleAddToCartPreview"
                     >
                         <i class="fa-solid fa-cart-plus me-2"></i>
                         {{ canPurchase ? 'Tambah ke Keranjang' : 'Stok Habis' }}
                     </button>
+
+                    <button
+                        type="button"
+                        class="btn btn-outline-secondary rounded-3 py-2"
+                        :data-wishlist-toggle="product.id || product.slug"
+                        :data-wishlist-name="product.name"
+                        title="Simpan ke Wishlist"
+                    >
+                        <i class="fa-regular fa-heart"></i>
+                    </button>
                 </div>
 
-                <div v-if="cartFeedback" class="alert alert-info py-2 px-3 small mt-3 mb-0">
+                <div v-if="cartFeedback" class="alert alert-success py-2 px-3 small mt-3 mb-0 rounded-3">
                     <i class="fa-solid fa-circle-info me-1"></i>
                     {{ cartFeedback }}
                 </div>
+
+                <div class="d-flex flex-wrap gap-3 mt-4 pt-3 border-top small text-secondary">
+                    <span><i class="fa-solid fa-shield-halved text-primary me-1"></i> 100% Original</span>
+                    <span><i class="fa-solid fa-truck-fast text-primary me-1"></i> Pengiriman Cepat</span>
+                    <span><i class="fa-solid fa-rotate-left text-primary me-1"></i> Garansi Toko Terjaga</span>
+                </div>
             </div>
 
-            <div class="bg-white border rounded p-4 mb-3">
+            <div class="icl-surface-card p-4 mb-3">
                 <h2 class="h6 fw-bold mb-3">Deskripsi Produk</h2>
                 <p class="mb-0 text-secondary" style="white-space: pre-line;">
                     {{ product.description || 'Belum ada deskripsi produk.' }}
                 </p>
             </div>
 
-            <div v-if="product.specifications && product.specifications.length > 0" class="bg-white border rounded p-4">
+            <div v-if="product.specifications && product.specifications.length > 0" class="icl-surface-card p-4">
                 <h2 class="h6 fw-bold mb-3">Spesifikasi</h2>
                 <div class="table-responsive">
                     <table class="table table-sm table-bordered mb-0 small">
@@ -543,7 +585,7 @@ function handleAddToCartPreview() {
         </div>
     </div>
 
-    <div class="d-md-none fixed-bottom bg-white border-top px-3 py-2 sticky-mobile-cta">
+    <div class="d-md-none fixed-bottom bg-white border-top shadow-sm px-3 py-2 sticky-mobile-cta">
         <div class="d-flex align-items-center justify-content-between gap-2">
             <div>
                 <div class="small text-secondary">Total Harga</div>
@@ -553,7 +595,7 @@ function handleAddToCartPreview() {
             </div>
             <button
                 type="button"
-                class="btn btn-primary btn-sm px-3 py-2"
+                class="btn btn-primary btn-sm rounded-3 px-3 py-2 fw-semibold"
                 :disabled="!canPurchase"
                 @click="handleAddToCartPreview"
             >

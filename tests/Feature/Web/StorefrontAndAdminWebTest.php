@@ -99,4 +99,22 @@ class StorefrontAndAdminWebTest extends TestCase
             ->assertSee('store-product-manager')
             ->assertSee('Toko Utama ICL');
     }
+
+    public function test_storefront_landing_renders_showcase_and_hides_it_when_filtered(): void
+    {
+        Storage::fake('public');
+        $this->seed(DatabaseSeeder::class);
+
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('Promo Pilihan Hari Ini')
+            ->assertSee('Deal Of The Day')
+            ->assertSee('Berlangganan Newsletter Kami');
+
+        $this->get('/catalog?q=Ultrabook')
+            ->assertOk()
+            ->assertSee('Hasil Pencarian: "Ultrabook"', false)
+            ->assertDontSee('Promo Pilihan Hari Ini')
+            ->assertDontSee('Deal Of The Day');
+    }
 }

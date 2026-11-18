@@ -3,6 +3,7 @@ import '@fortawesome/fontawesome-free/css/all.min.css';
 
 import { createApp } from 'vue';
 import apiClient from './lib/apiClient';
+import { initStorefrontUi } from './lib/storefrontUi';
 import ProductDetailWorkbench from './components/ProductDetailWorkbench.vue';
 import StoreProductManager from './components/StoreProductManager.vue';
 
@@ -31,3 +32,5 @@ document.querySelectorAll('[data-vue-component]').forEach((el) => {
 
     createApp(component, props).mount(el);
 });
+
+initStorefrontUi();

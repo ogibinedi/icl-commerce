@@ -23,16 +23,18 @@
 
 @section('content')
     <nav aria-label="breadcrumb" class="mb-3">
-        <ol class="breadcrumb small mb-0">
-            <li class="breadcrumb-item"><a href="{{ route('home') }}" class="text-decoration-none">Beranda</a></li>
+        <ol class="breadcrumb small bg-white border rounded-pill px-3 py-2 d-inline-flex mb-0">
+            <li class="breadcrumb-item">
+                <a href="{{ route('home') }}" class="text-decoration-none text-secondary">Beranda</a>
+            </li>
             @if (! empty($product['category']['slug']))
                 <li class="breadcrumb-item">
-                    <a href="{{ route('catalog', ['category' => $product['category']['slug']]) }}" class="text-decoration-none">
+                    <a href="{{ route('catalog', ['category' => $product['category']['slug']]) }}" class="text-decoration-none text-secondary">
                         {{ $product['category']['name'] }}
                     </a>
                 </li>
             @endif
-            <li class="breadcrumb-item active" aria-current="page">{{ $product['name'] }}</li>
+            <li class="breadcrumb-item active text-primary fw-semibold" aria-current="page">{{ $product['name'] }}</li>
         </ol>
     </nav>
 
@@ -40,7 +42,7 @@
         data-vue-component="product-detail-workbench"
         data-vue-props="{{ json_encode(['product' => $product]) }}"
     >
-        <div class="bg-white border rounded p-4">
+        <div class="icl-surface-card p-4">
             <h1 class="h4 fw-bold mb-2">{{ $product['name'] }}</h1>
             <div class="fs-4 fw-bold text-primary tabular-nums mb-2">
                 {{ \App\Support\Money::formatIdr((int) $product['price_min']) }}

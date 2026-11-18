@@ -9,31 +9,89 @@
         @vite(['resources/scss/app.scss', 'resources/js/app.js'])
     </head>
     <body class="d-flex flex-column min-vh-100-dvh @yield('body_class')">
-        <header class="bg-white border-bottom sticky-top">
-            <div class="container py-2">
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="icl-announcement-bar py-2">
+            <div class="container d-flex flex-wrap align-items-center justify-content-center justify-content-md-between gap-2">
+                <div class="d-flex align-items-center gap-2 text-center text-md-start">
+                    <span class="badge rounded-pill bg-white text-primary fw-bold px-2 py-1" style="font-size: 0.7rem;">
+                        <i class="fa-solid fa-leaf me-1"></i>PROMO
+                    </span>
+                    <span>
+                        Promo Pilihan ICL: Hemat hingga <strong>50%</strong> &amp; kode voucher <strong>WELCOME20</strong>
+                    </span>
+                </div>
+                <a href="{{ route('catalog') }}#promo-hari-ini" class="icl-announcement-cta">
+                    Belanja Sekarang
+                </a>
+            </div>
+        </div>
+
+        <header class="icl-header sticky-top">
+            <div class="container py-2 py-lg-3">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 gap-lg-3">
                     <a href="{{ route('home') }}" class="text-decoration-none text-dark fw-bold fs-5 d-inline-flex align-items-center gap-2">
-                        <i class="fa-solid fa-store text-primary"></i>
-                        <span>{{ config('app.name', 'ICL Commerce') }}</span>
+                        <span class="icl-brand-mark">
+                            <i class="fa-solid fa-bag-shopping"></i>
+                        </span>
+                        <span class="d-flex flex-column lh-1">
+                            <span>{{ config('app.name', 'ICL Commerce') }}</span>
+                            <small class="text-secondary fw-normal" style="font-size: 0.68rem;">Belanja Mudah &amp; Terkurasi</small>
+                        </span>
                     </a>
 
-                    <form action="{{ route('catalog') }}" method="GET" class="flex-grow-1 order-3 order-md-2" style="max-width: 480px;">
-                        <div class="input-group input-group-sm">
+                    <form action="{{ route('catalog') }}" method="GET" class="flex-grow-1 order-3 order-lg-2 mx-lg-2" style="max-width: 580px;">
+                        <div class="input-group icl-search-group">
+                            <select
+                                name="category"
+                                class="form-select form-select-sm icl-search-cat d-none d-sm-block"
+                                aria-label="Filter kategori pencarian"
+                            >
+                                <option value="">Semua Kategori</option>
+                                @foreach ($navCategories ?? collect() as $navCat)
+                                    <option value="{{ $navCat->slug }}" @selected(request('category') === $navCat->slug)>
+                                        {{ $navCat->name }}
+                                    </option>
+                                @endforeach
+                            </select>
                             <input
                                 type="search"
                                 name="q"
                                 value="{{ request('q') }}"
                                 class="form-control"
-                                placeholder="Cari produk atau SKU..."
+                                placeholder="Cari produk, laptop, komponen PC, atau SKU..."
                                 aria-label="Cari produk atau SKU"
                             >
-                            <button type="submit" class="btn btn-primary" aria-label="Cari">
+                            <button type="submit" class="btn btn-primary icl-search-submit" aria-label="Cari">
                                 <i class="fa-solid fa-magnifying-glass"></i>
                             </button>
                         </div>
                     </form>
 
-                    <nav class="d-flex align-items-center gap-2 order-2 order-md-3">
+                    <nav class="d-flex align-items-center gap-2 order-2 order-lg-3">
+                        <button
+                            type="button"
+                            class="icl-nav-icon-btn d-none d-md-inline-flex"
+                            data-bs-toggle="offcanvas"
+                            data-bs-target="#cartPreviewOffcanvas"
+                            aria-controls="cartPreviewOffcanvas"
+                            title="Wishlist Preview"
+                        >
+                            <i class="fa-regular fa-heart text-primary"></i>
+                            <span class="icl-cart-badge bg-secondary" data-wishlist-count>0</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            class="icl-nav-icon-btn"
+                            data-bs-toggle="offcanvas"
+                            data-bs-target="#cartPreviewOffcanvas"
+                            aria-controls="cartPreviewOffcanvas"
+                            aria-label="Keranjang Belanja"
+                        >
+                            <i class="fa-solid fa-cart-shopping text-primary"></i>
+                            <span class="d-none d-xl-inline">Keranjang</span>
+                            <span class="icl-cart-badge" data-cart-count>0</span>
+                        </button>
+
                         @auth
                             @php
                                 $managedMembership = auth()->user()
@@ -43,31 +101,73 @@
                                     ->first();
                             @endphp
                             @if ($managedMembership?->store)
-                                <a href="{{ route('store.admin.products.index', $managedMembership->store->slug) }}" class="btn btn-sm btn-outline-primary">
+                                <a href="{{ route('store.admin.products.index', $managedMembership->store->slug) }}" class="btn btn-sm btn-outline-primary rounded-3">
                                     <i class="fa-solid fa-sliders me-1"></i>
                                     <span class="d-none d-sm-inline">Kelola Toko</span>
                                 </a>
                             @endif
-                            <a href="{{ route('account') }}" class="btn btn-sm btn-outline-secondary">
-                                <i class="fa-solid fa-user me-1"></i>
-                                <span class="d-none d-sm-inline">{{ auth()->user()->name }}</span>
+                            <a href="{{ route('account') }}" class="icl-nav-icon-btn">
+                                <i class="fa-regular fa-user text-primary"></i>
+                                <span class="d-none d-sm-inline text-truncate" style="max-width: 110px;">{{ auth()->user()->name }}</span>
                             </a>
                             <form method="POST" action="{{ route('logout') }}" class="d-inline">
                                 @csrf
-                                <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Keluar">
+                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-3" aria-label="Keluar" title="Keluar">
                                     <i class="fa-solid fa-right-from-bracket"></i>
                                 </button>
                             </form>
                         @else
-                            <a href="{{ route('login') }}" class="btn btn-sm btn-outline-secondary">
-                                <i class="fa-solid fa-right-to-bracket me-1"></i>
-                                Masuk
+                            <a href="{{ route('login') }}" class="icl-nav-icon-btn">
+                                <i class="fa-regular fa-user text-primary"></i>
+                                <span class="d-none d-sm-inline">Masuk</span>
                             </a>
-                            <a href="{{ route('register') }}" class="btn btn-sm btn-primary">
+                            <a href="{{ route('register') }}" class="btn btn-sm btn-primary rounded-3 px-3 fw-semibold">
                                 Daftar
                             </a>
                         @endauth
                     </nav>
+                </div>
+            </div>
+
+            <div class="icl-subnav">
+                <div class="container py-1 d-flex align-items-center justify-content-between gap-3">
+                    <div class="icl-subnav-scroll">
+                        <a
+                            href="{{ route('home') }}"
+                            class="icl-subnav-link {{ request()->routeIs('home') && ! request('category') ? 'is-active' : '' }}"
+                        >
+                            <i class="fa-solid fa-house-chimney"></i>
+                            <span>Beranda</span>
+                        </a>
+                        <a
+                            href="{{ route('catalog') }}"
+                            class="icl-subnav-link {{ request()->routeIs('catalog') && ! request('category') ? 'is-active' : '' }}"
+                        >
+                            <i class="fa-solid fa-border-all"></i>
+                            <span>Semua Produk</span>
+                        </a>
+                        @foreach ($navCategories ?? collect() as $navCat)
+                            <a
+                                href="{{ route('catalog', ['category' => $navCat->slug]) }}"
+                                class="icl-subnav-link {{ request('category') === $navCat->slug ? 'is-active' : '' }}"
+                            >
+                                <span>{{ $navCat->name }}</span>
+                            </a>
+                            @foreach ($navCat->children as $childNavCat)
+                                <a
+                                    href="{{ route('catalog', ['category' => $childNavCat->slug]) }}"
+                                    class="icl-subnav-link {{ request('category') === $childNavCat->slug ? 'is-active' : '' }}"
+                                >
+                                    <span>{{ $childNavCat->name }}</span>
+                                </a>
+                            @endforeach
+                        @endforeach
+                    </div>
+
+                    <div class="d-none d-lg-flex align-items-center gap-2 small text-secondary text-nowrap">
+                        <i class="fa-solid fa-circle-check text-primary"></i>
+                        <span>Stok Terverifikasi &bull; Pengiriman Cepat</span>
+                    </div>
                 </div>
             </div>
         </header>
@@ -76,14 +176,157 @@
             @yield('content')
         </main>
 
-        <footer class="bg-white border-top py-3">
-            <div class="container d-flex flex-wrap justify-content-between align-items-center gap-2 small text-secondary">
-                <span>{{ config('app.name', 'ICL Commerce') }}</span>
-                <div class="d-flex align-items-center gap-3">
-                    <a href="{{ route('sitemap') }}" class="text-secondary text-decoration-none">Sitemap</a>
-                    <span>Igoy Creative Lab.</span>
+        <footer class="mt-4">
+            <section class="icl-newsletter-band py-4">
+                <div class="container">
+                    <div class="row align-items-center g-3">
+                        <div class="col-12 col-lg-6">
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="rounded-circle bg-white text-primary d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 48px; height: 48px;">
+                                    <i class="fa-regular fa-envelope fs-5"></i>
+                                </div>
+                                <div>
+                                    <h2 class="h6 fw-bold mb-1">Berlangganan Newsletter Kami</h2>
+                                    <p class="small mb-0 opacity-75">Dapatkan info koleksi terbaru, promo kilat, dan voucher eksklusif langsung di kotak masuk Anda.</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-12 col-lg-6">
+                            <form class="icl-newsletter-form d-flex align-items-center gap-2" data-newsletter-form>
+                                <input
+                                    type="email"
+                                    class="form-control"
+                                    placeholder="Masukkan alamat email Anda..."
+                                    aria-label="Alamat email newsletter"
+                                    required
+                                >
+                                <button type="submit" class="btn btn-dark btn-sm py-2 text-nowrap">
+                                    Berlangganan
+                                </button>
+                            </form>
+                            <div class="small mt-2 text-white-50 d-none" data-newsletter-feedback></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <div class="icl-footer-base py-4">
+                <div class="container">
+                    <div class="row g-4 pb-3 border-bottom">
+                        <div class="col-12 col-md-4">
+                            <a href="{{ route('home') }}" class="text-decoration-none text-dark fw-bold fs-5 d-inline-flex align-items-center gap-2 mb-2">
+                                <span class="icl-brand-mark" style="width: 32px; height: 32px; font-size: 0.85rem;">
+                                    <i class="fa-solid fa-bag-shopping"></i>
+                                </span>
+                                <span>{{ config('app.name', 'ICL Commerce') }}</span>
+                            </a>
+                            <p class="small text-secondary mb-0">
+                                Platform e-commerce terpadu untuk produk fashion, elektronik, hingga komponen PC custom dengan manajemen stok dan toko terintegrasi.
+                            </p>
+                        </div>
+
+                        <div class="col-6 col-md-3">
+                            <div class="fw-semibold small mb-2 text-dark">Kategori Populer</div>
+                            <ul class="list-unstyled small mb-0 d-flex flex-column gap-1">
+                                <li><a href="{{ route('catalog') }}" class="text-secondary text-decoration-none">Semua Produk</a></li>
+                                @foreach (($navCategories ?? collect())->take(4) as $footCat)
+                                    <li>
+                                        <a href="{{ route('catalog', ['category' => $footCat->slug]) }}" class="text-secondary text-decoration-none">
+                                            {{ $footCat->name }}
+                                        </a>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </div>
+
+                        <div class="col-6 col-md-2">
+                            <div class="fw-semibold small mb-2 text-dark">Akun &amp; Toko</div>
+                            <ul class="list-unstyled small mb-0 d-flex flex-column gap-1">
+                                @auth
+                                    <li><a href="{{ route('account') }}" class="text-secondary text-decoration-none">Akun Saya</a></li>
+                                @else
+                                    <li><a href="{{ route('login') }}" class="text-secondary text-decoration-none">Masuk</a></li>
+                                    <li><a href="{{ route('register') }}" class="text-secondary text-decoration-none">Daftar Akun</a></li>
+                                @endauth
+                                <li><a href="{{ route('sitemap') }}" class="text-secondary text-decoration-none">Sitemap</a></li>
+                            </ul>
+                        </div>
+
+                        <div class="col-12 col-md-3">
+                            <div class="fw-semibold small mb-2 text-dark">Jaminan Layanan</div>
+                            <div class="d-flex flex-wrap gap-2 small text-secondary">
+                                <span class="badge text-bg-light border text-secondary fw-normal py-2 px-2">
+                                    <i class="fa-solid fa-shield-halved text-primary me-1"></i> Aman
+                                </span>
+                                <span class="badge text-bg-light border text-secondary fw-normal py-2 px-2">
+                                    <i class="fa-solid fa-truck-fast text-primary me-1"></i> Cepat
+                                </span>
+                                <span class="badge text-bg-light border text-secondary fw-normal py-2 px-2">
+                                    <i class="fa-solid fa-rotate-left text-primary me-1"></i> Mudah
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 d-flex flex-wrap justify-content-between align-items-center gap-2 small text-secondary">
+                        <span>&copy; {{ date('Y') }} {{ config('app.name', 'ICL Commerce') }}. Seluruh hak cipta dilindungi.</span>
+                        <div class="d-flex align-items-center gap-3">
+                            <a href="{{ route('sitemap') }}" class="text-secondary text-decoration-none">Sitemap</a>
+                            <span>Igoy Creative Lab.</span>
+                        </div>
+                    </div>
                 </div>
             </div>
         </footer>
+
+        <div class="offcanvas offcanvas-end" tabindex="-1" id="cartPreviewOffcanvas" aria-labelledby="cartPreviewOffcanvasLabel">
+            <div class="offcanvas-header border-bottom">
+                <h5 class="offcanvas-title fw-bold d-flex align-items-center gap-2" id="cartPreviewOffcanvasLabel">
+                    <i class="fa-solid fa-cart-shopping text-primary"></i>
+                    <span>Keranjang Belanja</span>
+                    <span class="badge rounded-pill text-bg-light border text-secondary fw-normal" style="font-size: 0.7rem;">Preview</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Tutup"></button>
+            </div>
+            <div class="offcanvas-body d-flex flex-column">
+                <div id="iclCartPreviewEmpty" class="text-center py-5 my-auto">
+                    <div class="rounded-circle bg-light d-inline-flex align-items-center justify-content-center mb-3" style="width: 64px; height: 64px;">
+                        <i class="fa-solid fa-bag-shopping fa-lg text-primary"></i>
+                    </div>
+                    <h6 class="fw-bold mb-1">Keranjang Anda masih kosong</h6>
+                    <p class="small text-secondary mb-3">
+                        Pilih produk dari katalog atau tambahkan varian dari halaman detail produk untuk melihat ringkasan preview.
+                    </p>
+                    <a href="{{ route('catalog') }}" class="btn btn-primary btn-sm rounded-3 px-3" data-bs-dismiss="offcanvas">
+                        Jelajahi Katalog
+                    </a>
+                </div>
+
+                <div id="iclCartPreviewList" class="d-flex flex-column gap-2 flex-grow-1 overflow-auto"></div>
+
+                <div id="iclCartPreviewSummary" class="border-top pt-3 mt-3 d-none">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small text-secondary">Estimasi Subtotal (Preview)</span>
+                        <strong id="iclCartPreviewSubtotal" class="fs-6 text-primary tabular-nums">Rp 0</strong>
+                    </div>
+                    <div class="alert alert-light border small text-secondary py-2 px-3 mb-2">
+                        <i class="fa-solid fa-circle-info text-primary me-1"></i>
+                        Checkout penuh &amp; ongkir terintegrasi akan aktif pada Fase 3.
+                    </div>
+                    <a href="{{ route('catalog') }}" class="btn btn-outline-primary btn-sm w-100 rounded-3">
+                        Lanjut Belanja
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 1080;">
+            <div id="iclPreviewToast" class="toast align-items-center text-bg-dark border-0 rounded-3" role="status" aria-live="polite" aria-atomic="true">
+                <div class="d-flex">
+                    <div id="iclPreviewToastBody" class="toast-body small"></div>
+                    <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Tutup"></button>
+                </div>
+            </div>
+        </div>
     </body>
 </html>
