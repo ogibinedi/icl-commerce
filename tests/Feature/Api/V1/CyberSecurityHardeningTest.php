@@ -10,6 +10,7 @@ use App\Models\ProductVariant;
 use App\Models\Store;
 use App\Models\User;
 use App\Services\CatalogService;
+use App\Support\IpShield;
 use Database\Seeders\CatalogTaxonomySeeder;
 use Database\Seeders\StoreAndUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -331,14 +332,111 @@ class CyberSecurityHardeningTest extends TestCase
             ->assertStatus(429)
             ->assertHeader('Retry-After');
 
-        // Web catalog search flood triggers throttle:web-search and records strikes into IpShield
+        // Web catalog search flood triggers throttle:web-search and records lowered public strikes into IpShield
         RateLimiter::clear('web-search:198.51.100.201');
         $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.201'])->get('/catalog')->assertOk();
         $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.201'])->get('/catalog')->assertOk();
         $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.201'])->get('/catalog')->assertStatus(429);
         $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.201'])->get('/catalog')->assertStatus(429);
 
+        // Lowered public 429 weight (1 per hit) does not trip threshold 4 after only 2 public 429 hits
         $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.201'])
+            ->getJson('/api/v1/products')
+            ->assertOk();
+
+        // 2 more public 429 hits reach threshold 4 and trigger automatic temporary ban
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.201'])->get('/catalog')->assertStatus(429);
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.201'])->get('/catalog')->assertStatus(429);
+
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.201'])
+            ->getJson('/api/v1/products')
+            ->assertStatus(429)
+            ->assertJsonPath('error_code', ApiErrorCode::RATE_LIMITED->value)
+            ->assertHeader('Retry-After');
+    }
+
+    public function test_cgnat_authenticated_user_429_does_not_ban_shared_ip_while_sensitive_routes_stay_strict(): void
+    {
+        $cgnatIp = '198.51.100.220';
+
+        config([
+            'commerce.security.ip_shield.enabled' => true,
+            'commerce.security.ip_shield.strike_window_seconds' => 300,
+            'commerce.security.ip_shield.strike_threshold' => 4,
+            'commerce.security.ip_shield.ban_minutes' => 15,
+            'commerce.security.ip_shield.rate_limit_public_weight' => 1,
+            'commerce.security.ip_shield.rate_limit_auth_webhook_weight' => 2,
+            'commerce.security.rate_limits.api_per_minute' => 2,
+            'commerce.security.rate_limits.auth_per_minute' => 1,
+            'commerce.security.rate_limits.ip_burst_multiplier' => 20,
+        ]);
+
+        app(IpShield::class)->clear($cgnatIp);
+        RateLimiter::clear('ip-api:'.$cgnatIp);
+        RateLimiter::clear('ip-auth:'.$cgnatIp);
+
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $tokenA = $userA->createToken('cgnat-a')->plainTextToken;
+        $tokenB = $userB->createToken('cgnat-b')->plainTextToken;
+
+        RateLimiter::clear('u:'.$userA->id);
+        RateLimiter::clear('u:'.$userB->id);
+        RateLimiter::clear('|'.$cgnatIp);
+
+        // User A triggers 429 six times on normal /api/v1/me endpoint behind shared CGNAT IP.
+        for ($i = 0; $i < 2; $i++) {
+            $this->app['auth']->forgetGuards();
+            $this->withServerVariables(['REMOTE_ADDR' => $cgnatIp])
+                ->withToken($tokenA)
+                ->getJson('/api/v1/me')
+                ->assertOk();
+        }
+
+        for ($i = 0; $i < 6; $i++) {
+            $this->app['auth']->forgetGuards();
+            $this->withServerVariables(['REMOTE_ADDR' => $cgnatIp])
+                ->withToken($tokenA)
+                ->getJson('/api/v1/me')
+                ->assertStatus(429);
+        }
+
+        // Shared CGNAT IP must NOT be banned by User A's authenticated API 429s.
+        $this->assertFalse(app(IpShield::class)->isTemporarilyBanned($cgnatIp));
+
+        $this->app['auth']->forgetGuards();
+        $this->withServerVariables(['REMOTE_ADDR' => $cgnatIp])
+            ->withToken($tokenB)
+            ->getJson('/api/v1/me')
+            ->assertOk();
+
+        // However, authenticated abuse on strict auth route (/api/v1/me/password) still accrues strict IP strikes (weight 2 * 2 = 4).
+        $this->app['auth']->forgetGuards();
+        $this->withServerVariables(['REMOTE_ADDR' => $cgnatIp])
+            ->withToken($tokenB)
+            ->putJson('/api/v1/me/password', [
+                'current_password' => 'wrong',
+                'password' => 'NewPass1234!',
+                'password_confirmation' => 'NewPass1234!',
+            ])
+            ->assertStatus(422);
+
+        for ($i = 0; $i < 2; $i++) {
+            $this->app['auth']->forgetGuards();
+            $this->withServerVariables(['REMOTE_ADDR' => $cgnatIp])
+                ->withToken($tokenB)
+                ->putJson('/api/v1/me/password', [
+                    'current_password' => 'wrong',
+                    'password' => 'NewPass1234!',
+                    'password_confirmation' => 'NewPass1234!',
+                ])
+                ->assertStatus(429);
+        }
+
+        $this->assertTrue(app(IpShield::class)->isTemporarilyBanned($cgnatIp));
+
+        $this->app['auth']->forgetGuards();
+        $this->withServerVariables(['REMOTE_ADDR' => $cgnatIp])
             ->getJson('/api/v1/products')
             ->assertStatus(429)
             ->assertJsonPath('error_code', ApiErrorCode::RATE_LIMITED->value)

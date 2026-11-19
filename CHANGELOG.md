@@ -6,6 +6,10 @@ Semua perubahan penting pada proyek **ICL Commerce** dicatat di dokumen ini. For
 
 ### Added
 
+- **Peningkatan Arsitektural Lanjutan (P8.1 & P8.3):**
+  - **P8.1 (Idempotency Key Terisolasi Per Aktor):** Menambahkan migrasi `2026_11_19_121020_add_actor_scope_to_checkouts_table.php` yang menambahkan kolom `actor_scope` (termasuk backfill baris lama) dan mengganti indeks unik global `idempotency_key` menjadi unik komposit `(actor_scope, idempotency_key)`, beserta `Checkout::resolveActorScope()` serta pembaruan `CheckoutRepositoryContract`, `EloquentCheckoutRepository`, dan `CheckoutService`.
+  - **P8.3 (Pemisahan Strike 429 `IpShield` untuk Jaringan CGNAT):** Menambahkan `IpShield::recordRateLimitStrike()`, bobot konfigurasi `commerce.security.ip_shield.rate_limit_public_weight` (`1`) dan `rate_limit_auth_webhook_weight` (`2`) di `config/commerce.php` & `.env.example`, serta pemisahan penanganan `ThrottleRequestsException` di `bootstrap/app.php` (429 user terautentikasi pada rute non-auth/non-webhook tidak menambah strike ban IP kolektif, bobot publik diturunkan menjadi `1`, sedangkan rute auth/`/api/v1/me/password`/webhook tetap ketat).
+
 - **Hardening Transaksional, Concurrency & Review Late Settlement (P1–P7):**
   - **P1 (`AWAITING_VERIFICATION` Grace Sweep):** Menambahkan `findTimedOutVerificationOrderIds()` pada `OrderRepositoryContract`/`EloquentOrderRepository` dan `OrderLifecycleService::cancelTimedOutVerificationOrder()` yang dirangkai ke `releaseExpiredOrders()` (`ReleaseExpiredReservationsJob` / `commerce:release-expired-reservations`) untuk membatalkan pesanan `AWAITING_VERIFICATION` yang melampaui `commerce.checkout.manual_proof_grace_hours` dan kedaluwarsakan payment `MANUAL_TRANSFER` tersisa bila tidak ada order terbuka.
   - **P2 (Zero External Calls Inside DB Transaction):** Menambahkan `ShippingQuoteChangedException` (`ApiErrorCode::INVALID_STATE_TRANSITION`, HTTP `409`) dan menghapus fallback gateway ongkir di dalam `DB::transaction` pada `CheckoutService::checkout()` saat terjadi drift berat atau ketiadaan pre-quote.

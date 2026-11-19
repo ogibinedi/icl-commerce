@@ -81,6 +81,30 @@ class IpShield
         return IpUtils::checkIp($ip, $validCidrs);
     }
 
+    public function recordRateLimitStrike(
+        string $ip,
+        bool $isAuthenticated,
+        bool $isSensitiveAuthOrWebhook,
+    ): bool {
+        if ($isAuthenticated && ! $isSensitiveAuthOrWebhook) {
+            return false;
+        }
+
+        $weight = $isSensitiveAuthOrWebhook
+            ? (int) config('commerce.security.ip_shield.rate_limit_auth_webhook_weight', 2)
+            : (int) config('commerce.security.ip_shield.rate_limit_public_weight', 1);
+
+        if ($weight <= 0) {
+            return false;
+        }
+
+        return $this->recordStrike(
+            $ip,
+            $isSensitiveAuthOrWebhook ? 'sensitive_rate_limit_exceeded' : 'public_rate_limit_exceeded',
+            $weight,
+        );
+    }
+
     public function recordStrike(string $ip, string $reason, int $weight = 1): bool
     {
         if (! (bool) config('commerce.security.ip_shield.enabled', true)) {

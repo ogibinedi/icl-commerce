@@ -65,6 +65,8 @@ class CheckoutService
         $storeNotes = $this->normalizeStoreNotes($payload['store_notes'] ?? []);
         $shippingSelections = $this->normalizeShippingSelections($payload['shipping_selections'] ?? []);
 
+        $actorScope = Checkout::resolveActorScope($user?->id, $guestTokenHash);
+
         $requestHash = $this->computeRequestHash(
             $user,
             $guestTokenHash,
@@ -76,7 +78,7 @@ class CheckoutService
             $shippingSelections,
         );
 
-        $existing = $this->checkouts->findByIdempotencyKey($idempotencyKey);
+        $existing = $this->checkouts->findByActorAndIdempotencyKey($actorScope, $idempotencyKey);
         if ($existing !== null) {
             return $this->resolveIdempotentReplay($existing, $requestHash);
         }
@@ -115,6 +117,7 @@ class CheckoutService
                 $user,
                 $guestTokenHash,
                 $guestAccessTokenHash,
+                $actorScope,
                 $idempotencyKey,
                 $requestHash,
                 $fulfillmentType,
@@ -212,6 +215,7 @@ class CheckoutService
                     'user_id' => $user?->id,
                     'guest_token_hash' => $user === null ? $guestTokenHash : null,
                     'guest_access_token_hash' => $guestAccessTokenHash,
+                    'actor_scope' => $actorScope,
                     'idempotency_key' => $idempotencyKey,
                     'request_hash' => $requestHash,
                     'grand_total' => $checkoutGrandTotal,
@@ -315,7 +319,7 @@ class CheckoutService
             }, 3);
         } catch (QueryException $e) {
             if ($this->isDuplicateIdempotencyKeyException($e)) {
-                $existingAfterRace = $this->checkouts->findByIdempotencyKey($idempotencyKey);
+                $existingAfterRace = $this->checkouts->findByActorAndIdempotencyKey($actorScope, $idempotencyKey);
                 if ($existingAfterRace !== null) {
                     return $this->resolveIdempotentReplay($existingAfterRace, $requestHash);
                 }
@@ -326,7 +330,7 @@ class CheckoutService
 
         if ($checkout === null) {
             // Cart was emptied while waiting for lock; check if a concurrent request with the same key committed.
-            $existingAfterWait = $this->checkouts->findByIdempotencyKey($idempotencyKey);
+            $existingAfterWait = $this->checkouts->findByActorAndIdempotencyKey($actorScope, $idempotencyKey);
             if ($existingAfterWait !== null) {
                 return $this->resolveIdempotentReplay($existingAfterWait, $requestHash);
             }

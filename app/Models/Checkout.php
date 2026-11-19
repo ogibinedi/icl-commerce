@@ -16,6 +16,7 @@ class Checkout extends Model
         'user_id',
         'guest_token_hash',
         'guest_access_token_hash',
+        'actor_scope',
         'idempotency_key',
         'request_hash',
         'grand_total',
@@ -35,6 +36,27 @@ class Checkout extends Model
             'address_snapshot' => 'array',
             'expires_at' => 'datetime',
         ];
+    }
+
+    public static function resolveActorScope(?int $userId, ?string $guestTokenHash): string
+    {
+        if ($userId !== null) {
+            return 'user:'.$userId;
+        }
+
+        return 'guest:'.($guestTokenHash !== null && $guestTokenHash !== '' ? $guestTokenHash : 'anonymous');
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Checkout $checkout): void {
+            if (! is_string($checkout->actor_scope) || $checkout->actor_scope === '') {
+                $checkout->actor_scope = self::resolveActorScope(
+                    $checkout->user_id !== null ? (int) $checkout->user_id : null,
+                    $checkout->guest_token_hash,
+                );
+            }
+        });
     }
 
     public function user(): BelongsTo

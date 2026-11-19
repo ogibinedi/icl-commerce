@@ -511,4 +511,119 @@ class HardeningImprovementsTest extends TestCase
             ],
         ];
     }
+
+    public function test_p8_1_idempotency_key_is_scoped_per_actor_and_preserves_replay_and_conflict(): void
+    {
+        $this->seed([StoreAndUserSeeder::class, CatalogTaxonomySeeder::class]);
+
+        $store = Store::query()->where('slug', 'toko-utama')->firstOrFail();
+        $category = Category::query()->where('slug', 'laptop-komputer')->firstOrFail();
+        $variant = $this->createVariantWithStock($store, $category, 'P8-IDEMP-01', 250000, 10);
+
+        $userA = User::factory()->create();
+        $userB = User::factory()->create();
+        $tokenA = $userA->createToken('p8-a')->plainTextToken;
+        $tokenB = $userB->createToken('p8-b')->plainTextToken;
+        $guestToken1 = GuestToken::generate();
+        $guestToken2 = GuestToken::generate();
+
+        $sharedKey = 'p8-00001';
+
+        // Prepare identical item in 4 independent actor carts (passing headers per-call avoids defaultHeaders bleed).
+        foreach ([$tokenA, $tokenB] as $token) {
+            $this->app['auth']->forgetGuards();
+            $this->postJson('/api/v1/cart/items', ['variant_id' => $variant->id, 'qty' => 1], [
+                'Authorization' => 'Bearer '.$token,
+            ])->assertStatus(201);
+        }
+
+        foreach ([$guestToken1, $guestToken2] as $guestToken) {
+            $this->app['auth']->forgetGuards();
+            $this->postJson('/api/v1/cart/items', ['variant_id' => $variant->id, 'qty' => 1], [
+                'X-Guest-Token' => $guestToken,
+            ])->assertStatus(201);
+        }
+
+        // User A, User B, Guest 1, and Guest 2 can ALL use the same Idempotency-Key independently (201 Created).
+        $this->app['auth']->forgetGuards();
+        $resUserA = $this->postJson(
+            '/api/v1/checkout',
+            $this->deliveryPayload('User A', 'usera@example.com'),
+            ['Authorization' => 'Bearer '.$tokenA, 'Idempotency-Key' => $sharedKey],
+        );
+        $resUserA->assertStatus(201)->assertJsonPath('data.idempotent_replay', false);
+        $codeA = $resUserA->json('data.checkout.code');
+
+        $this->app['auth']->forgetGuards();
+        $resUserB = $this->postJson(
+            '/api/v1/checkout',
+            $this->deliveryPayload('User B', 'userb@example.com'),
+            ['Authorization' => 'Bearer '.$tokenB, 'Idempotency-Key' => $sharedKey],
+        );
+        $resUserB->assertStatus(201)->assertJsonPath('data.idempotent_replay', false);
+        $codeB = $resUserB->json('data.checkout.code');
+
+        $this->app['auth']->forgetGuards();
+        $resGuest1 = $this->postJson(
+            '/api/v1/checkout',
+            $this->deliveryPayload('Guest Satu', 'g1@example.com'),
+            ['X-Guest-Token' => $guestToken1, 'Idempotency-Key' => $sharedKey],
+        );
+        $resGuest1->assertStatus(201)->assertJsonPath('data.idempotent_replay', false);
+        $codeG1 = $resGuest1->json('data.checkout.code');
+
+        $this->app['auth']->forgetGuards();
+        $resGuest2 = $this->postJson(
+            '/api/v1/checkout',
+            $this->deliveryPayload('Guest Dua', 'g2@example.com'),
+            ['X-Guest-Token' => $guestToken2, 'Idempotency-Key' => $sharedKey],
+        );
+        $resGuest2->assertStatus(201)->assertJsonPath('data.idempotent_replay', false);
+        $codeG2 = $resGuest2->json('data.checkout.code');
+
+        $this->assertCount(4, array_unique([$codeA, $codeB, $codeG1, $codeG2]));
+
+        $this->assertDatabaseHas('checkouts', [
+            'code' => $codeA,
+            'actor_scope' => 'user:'.$userA->id,
+            'idempotency_key' => $sharedKey,
+        ]);
+        $this->assertDatabaseHas('checkouts', [
+            'code' => $codeB,
+            'actor_scope' => 'user:'.$userB->id,
+            'idempotency_key' => $sharedKey,
+        ]);
+        $this->assertDatabaseHas('checkouts', [
+            'code' => $codeG1,
+            'actor_scope' => 'guest:'.GuestToken::hash($guestToken1),
+            'idempotency_key' => $sharedKey,
+        ]);
+        $this->assertDatabaseHas('checkouts', [
+            'code' => $codeG2,
+            'actor_scope' => 'guest:'.GuestToken::hash($guestToken2),
+            'idempotency_key' => $sharedKey,
+        ]);
+
+        // Replaying with exact payload by User A returns 200 replay of User A's own checkout.
+        $this->app['auth']->forgetGuards();
+        $this->postJson(
+            '/api/v1/checkout',
+            $this->deliveryPayload('User A', 'usera@example.com'),
+            ['Authorization' => 'Bearer '.$tokenA, 'Idempotency-Key' => $sharedKey],
+        )
+            ->assertOk()
+            ->assertJsonPath('data.idempotent_replay', true)
+            ->assertJsonPath('data.checkout.code', $codeA);
+
+        // Replaying with modified payload by same actor still rejects with 409 IDEMPOTENCY_CONFLICT.
+        $this->app['auth']->forgetGuards();
+        $this->postJson(
+            '/api/v1/checkout',
+            $this->deliveryPayload('User A Changed', 'usera@example.com'),
+            ['Authorization' => 'Bearer '.$tokenA, 'Idempotency-Key' => $sharedKey],
+        )
+            ->assertStatus(409)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('error_code', ApiErrorCode::IDEMPOTENCY_CONFLICT->value);
+    }
 }

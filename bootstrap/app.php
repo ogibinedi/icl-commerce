@@ -116,7 +116,22 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->render(function (ThrottleRequestsException $e, Request $request) use ($isApiRequest) {
             $ip = trim((string) ($request->ip() ?? ''));
             if ($ip !== '') {
-                app(IpShield::class)->recordStrike($ip, 'rate_limit_exceeded', 2);
+                $isSensitiveAuthOrWebhook = $request->is(
+                    'api/v1/auth/*',
+                    'api/v1/me/password',
+                    'api/v1/webhooks/*',
+                    'login',
+                    'register',
+                );
+
+                $isAuthenticated = $request->user() !== null
+                    || ($request->bearerToken() !== null && $request->user('sanctum') !== null);
+
+                app(IpShield::class)->recordRateLimitStrike(
+                    ip: $ip,
+                    isAuthenticated: $isAuthenticated,
+                    isSensitiveAuthOrWebhook: $isSensitiveAuthOrWebhook,
+                );
             }
 
             if (! $isApiRequest($request)) {

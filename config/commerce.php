@@ -80,6 +80,8 @@ return [
             'strike_window_seconds' => (int) env('COMMERCE_IP_STRIKE_WINDOW_SECONDS', 300),
             'strike_threshold' => (int) env('COMMERCE_IP_STRIKE_THRESHOLD', 25),
             'ban_minutes' => (int) env('COMMERCE_IP_BAN_MINUTES', 15),
+            'rate_limit_public_weight' => (int) env('COMMERCE_IP_STRIKE_PUBLIC_429_WEIGHT', 1),
+            'rate_limit_auth_webhook_weight' => (int) env('COMMERCE_IP_STRIKE_AUTH_WEBHOOK_429_WEIGHT', 2),
         ],
         'rate_limits' => [
             'api_per_minute' => (int) env('COMMERCE_RL_API_PER_MINUTE', 60),
