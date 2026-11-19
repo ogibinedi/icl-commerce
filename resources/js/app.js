@@ -11,6 +11,9 @@ import ProductDetailWorkbench from './components/ProductDetailWorkbench.vue';
 import StoreMemberManager from './components/StoreMemberManager.vue';
 import StoreOrderManager from './components/StoreOrderManager.vue';
 import StoreProductManager from './components/StoreProductManager.vue';
+import StoreSettingsManager from './components/StoreSettingsManager.vue';
+import StoreDashboardPanel from './components/StoreDashboardPanel.vue';
+import SuperAdminCmsManager from './components/SuperAdminCmsManager.vue';
 import SuperAdminPanel from './components/SuperAdminPanel.vue';
 import WishlistWorkbench from './components/WishlistWorkbench.vue';
 
@@ -21,9 +24,12 @@ const islandComponents = {
     'checkout-workbench': CheckoutWorkbench,
     'guest-order-lookup': GuestOrderLookup,
     'product-detail-workbench': ProductDetailWorkbench,
+    'store-dashboard-panel': StoreDashboardPanel,
     'store-member-manager': StoreMemberManager,
     'store-order-manager': StoreOrderManager,
     'store-product-manager': StoreProductManager,
+    'store-settings-manager': StoreSettingsManager,
+    'super-admin-cms-manager': SuperAdminCmsManager,
     'super-admin-panel': SuperAdminPanel,
     'wishlist-workbench': WishlistWorkbench,
 };

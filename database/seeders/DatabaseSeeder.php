@@ -15,6 +15,7 @@ class DatabaseSeeder extends Seeder
             StoreAndUserSeeder::class,
             CatalogTaxonomySeeder::class,
             DemoProductSeeder::class,
+            SiteConfigSeeder::class,
         ]);
     }
 }

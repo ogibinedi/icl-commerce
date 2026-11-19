@@ -104,6 +104,10 @@
                                         <td class="text-end">
                                             @if ($membership->is_active && $membership->store)
                                                 <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                                    <a href="{{ route('store.admin.dashboard', $membership->store->slug) }}" class="btn btn-sm btn-primary rounded-3">
+                                                        <i class="fa-solid fa-chart-line me-1" aria-hidden="true"></i>
+                                                        Dashboard
+                                                    </a>
                                                     <a href="{{ route('store.admin.products.index', $membership->store->slug) }}" class="btn btn-sm btn-outline-primary rounded-3">
                                                         <i class="fa-solid fa-sliders me-1" aria-hidden="true"></i>
                                                         Kelola Produk
@@ -116,6 +120,10 @@
                                                         <a href="{{ route('store.admin.members.index', $membership->store->slug) }}" class="btn btn-sm btn-outline-secondary rounded-3">
                                                             <i class="fa-solid fa-users-gear me-1" aria-hidden="true"></i>
                                                             Tim
+                                                        </a>
+                                                        <a href="{{ route('store.admin.settings', $membership->store->slug) }}" class="btn btn-sm btn-outline-secondary rounded-3">
+                                                            <i class="fa-solid fa-gear me-1" aria-hidden="true"></i>
+                                                            Pengaturan
                                                         </a>
                                                     @endif
                                                 </div>

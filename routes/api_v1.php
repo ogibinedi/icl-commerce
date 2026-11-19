@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\V1\Account\AddressController as AccountAddressController;
 use App\Http\Controllers\Api\V1\Admin\AttributeController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
+use App\Http\Controllers\Api\V1\Admin\CmsController as AdminCmsController;
+use App\Http\Controllers\Api\V1\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Api\V1\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Api\V1\Admin\StoreController as AdminStoreController;
 use App\Http\Controllers\Api\V1\Admin\UserController as AdminUserController;
@@ -20,11 +22,13 @@ use App\Http\Controllers\Api\V1\Public\ProductController as PublicProductControl
 use App\Http\Controllers\Api\V1\Public\StoreController as PublicStoreController;
 use App\Http\Controllers\Api\V1\ShippingController;
 use App\Http\Controllers\Api\V1\StoreAdmin\AttributeOptionController as StoreAdminAttributeOptionController;
+use App\Http\Controllers\Api\V1\StoreAdmin\DashboardController as StoreAdminDashboardController;
 use App\Http\Controllers\Api\V1\StoreAdmin\ManualPaymentController as StoreAdminManualPaymentController;
 use App\Http\Controllers\Api\V1\StoreAdmin\OrderShippingController as StoreAdminOrderShippingController;
 use App\Http\Controllers\Api\V1\StoreAdmin\ProductController as StoreAdminProductController;
 use App\Http\Controllers\Api\V1\StoreAdmin\ProductImageController as StoreAdminProductImageController;
 use App\Http\Controllers\Api\V1\StoreAdmin\StoreMemberController as StoreAdminStoreMemberController;
+use App\Http\Controllers\Api\V1\StoreAdmin\StoreSettingsController as StoreAdminStoreSettingsController;
 use App\Http\Controllers\Api\V1\StoreAdmin\VariantStockController as StoreAdminVariantStockController;
 use App\Http\Controllers\Api\V1\Webhook\MidtransWebhookController;
 use App\Http\Controllers\Api\V1\WishlistController;
@@ -176,12 +180,33 @@ Route::prefix('admin')
             ->name('users.update');
 
         Route::get('/payments', [AdminPaymentController::class, 'index'])->name('payments.index');
+        Route::get('/dashboard', AdminDashboardController::class)->name('dashboard');
+
+        Route::prefix('cms')->name('cms.')->group(function (): void {
+            Route::get('/overview', [AdminCmsController::class, 'overview'])->name('overview');
+            Route::put('/settings', [AdminCmsController::class, 'updateSettings'])->name('settings.update');
+            Route::post('/pages', [AdminCmsController::class, 'storePage'])->name('pages.store');
+            Route::patch('/pages/{pageId}', [AdminCmsController::class, 'updatePage'])
+                ->whereNumber('pageId')
+                ->name('pages.update');
+            Route::delete('/pages/{pageId}', [AdminCmsController::class, 'destroyPage'])
+                ->whereNumber('pageId')
+                ->name('pages.destroy');
+            Route::post('/menus', [AdminCmsController::class, 'storeMenu'])->name('menus.store');
+            Route::patch('/menus/{menuId}', [AdminCmsController::class, 'updateMenu'])
+                ->whereNumber('menuId')
+                ->name('menus.update');
+            Route::delete('/menus/{menuId}', [AdminCmsController::class, 'destroyMenu'])
+                ->whereNumber('menuId')
+                ->name('menus.destroy');
+        });
     });
 
 Route::prefix('stores/{store}/admin')
     ->name('stores.admin.')
     ->middleware(['auth:sanctum', 'active.user', 'store.context', 'store.member:owner,admin,staff', 'throttle:api'])
     ->group(function (): void {
+        Route::get('/dashboard', StoreAdminDashboardController::class)->name('dashboard');
         Route::get('/products', [StoreAdminProductController::class, 'index'])->name('products.index');
         Route::post('/products', [StoreAdminProductController::class, 'store'])->name('products.store');
         Route::get('/products/{productId}', [StoreAdminProductController::class, 'show'])->name('products.show');
@@ -237,4 +262,6 @@ Route::prefix('stores/{store}/admin')
         Route::patch('/members/{memberId}', [StoreAdminStoreMemberController::class, 'update'])
             ->whereNumber('memberId')
             ->name('members.update');
+        Route::get('/settings', [StoreAdminStoreSettingsController::class, 'show'])->name('settings.show');
+        Route::put('/settings', [StoreAdminStoreSettingsController::class, 'update'])->name('settings.update');
     });

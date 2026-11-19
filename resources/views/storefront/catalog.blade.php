@@ -48,19 +48,38 @@
                             <i class="fa-solid fa-circle-check me-1"></i>Toko Terverifikasi
                         </span>
                     </div>
-                    @if ($activeStore->address_line)
-                        <div class="small text-secondary text-break">
-                            <i class="fa-solid fa-location-dot text-primary me-1"></i>
-                            {{ $activeStore->address_line }}
-                        </div>
+                    @if ($activeStore->description)
+                        <p class="small text-dark mb-1 mt-1" style="max-width: 64ch;">
+                            {{ $activeStore->description }}
+                        </p>
                     @endif
+                    <div class="d-flex flex-wrap align-items-center gap-3 small text-secondary">
+                        @if ($activeStore->address_line)
+                            <span class="text-break">
+                                <i class="fa-solid fa-location-dot text-primary me-1" aria-hidden="true"></i>
+                                {{ $activeStore->address_line }}
+                            </span>
+                        @endif
+                        @if ($activeStore->contact_email)
+                            <span class="text-break">
+                                <i class="fa-regular fa-envelope text-primary me-1" aria-hidden="true"></i>
+                                {{ $activeStore->contact_email }}
+                            </span>
+                        @endif
+                    </div>
                 </div>
             </div>
             <a href="{{ route('catalog') }}" class="btn btn-sm btn-outline-primary rounded-3 px-3">
-                <i class="fa-solid fa-arrow-left me-1"></i>
+                <i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>
                 Lihat Semua Toko
             </a>
         </div>
+        @if ($activeStore->announcement_text)
+            <div class="alert alert-success border-0 rounded-3 small d-flex align-items-center gap-2 mb-4" role="note">
+                <i class="fa-solid fa-bullhorn flex-shrink-0" aria-hidden="true"></i>
+                <span>{{ $activeStore->announcement_text }}</span>
+            </div>
+        @endif
     @elseif ($isShowcaseLanding)
         @include('storefront.partials.hero-carousel')
         @include('storefront.partials.landing-sections', ['categories' => $categories, 'products' => $products])

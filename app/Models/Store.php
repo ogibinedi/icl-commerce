@@ -18,7 +18,10 @@ class Store extends Model
         'status',
         'origin_destination_code',
         'address_line',
+        'description',
+        'announcement_text',
         'phone',
+        'contact_email',
         'supports_pickup',
         'is_default',
     ];

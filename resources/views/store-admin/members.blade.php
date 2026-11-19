@@ -1,10 +1,9 @@
-@extends('layouts.app')
+@extends('layouts.admin')
 
-@section('title', 'Anggota Toko - '.$store['name'].' - '.config('app.name', 'ICL Commerce'))
+@section('title', 'Anggota Toko - '.$store['name'].' - '.($siteSettings['site_name'] ?? config('app.name', 'ICL Commerce')))
+@section('page_heading', 'Anggota Toko')
 
 @section('content')
-    <x-store-admin-nav :store="$store" active="members" />
-
     <div
         data-vue-component="store-member-manager"
         data-vue-props="{{ json_encode([

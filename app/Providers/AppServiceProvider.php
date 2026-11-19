@@ -7,6 +7,7 @@ use App\Services\Contracts\ShippingGatewayInterface;
 use App\Services\Gateways\ApiCoIdGateway;
 use App\Services\Gateways\MidtransSnapGateway;
 use App\Services\Gateways\RajaOngkirGateway;
+use App\View\Composers\AdminLayoutComposer;
 use App\View\Composers\StorefrontNavigationComposer;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Middleware\TrustProxies;
@@ -43,7 +44,8 @@ class AppServiceProvider extends ServiceProvider
         JsonResource::withoutWrapping();
         Paginator::useBootstrapFive();
 
-        View::composer('layouts.app', StorefrontNavigationComposer::class);
+        View::composer(['layouts.app', 'storefront.*'], StorefrontNavigationComposer::class);
+        View::composer('layouts.admin', AdminLayoutComposer::class);
 
         $trustedProxies = config('commerce.security.trusted_proxies', []);
         if (is_array($trustedProxies) && $trustedProxies !== []) {

@@ -1,10 +1,9 @@
-@extends('layouts.app')
+@extends('layouts.admin')
 
-@section('title', 'Pesanan & Pengiriman - '.$store['name'].' - '.config('app.name', 'ICL Commerce'))
+@section('title', 'Pesanan & Pengiriman - '.$store['name'].' - '.($siteSettings['site_name'] ?? config('app.name', 'ICL Commerce')))
+@section('page_heading', 'Pesanan & Pengiriman')
 
 @section('content')
-    <x-store-admin-nav :store="$store" active="orders" />
-
     <div
         data-vue-component="store-order-manager"
         data-vue-props="{{ json_encode([

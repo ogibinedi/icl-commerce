@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Web;
 use App\Enums\StoreStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Category;
+use App\Models\CmsPage;
 use App\Models\Product;
 use App\Models\Store;
 use Illuminate\Http\Response;
@@ -73,6 +74,19 @@ class SitemapController extends Controller
                         'lastmod' => $product->updated_at?->utc()->toAtomString(),
                         'changefreq' => 'daily',
                         'priority' => '0.9',
+                    ];
+                });
+
+            CmsPage::query()
+                ->where('is_published', true)
+                ->orderBy('sort_order')
+                ->get(['slug', 'updated_at'])
+                ->each(function (CmsPage $page) use (&$urls): void {
+                    $urls[] = [
+                        'loc' => route('pages.show', $page->slug),
+                        'lastmod' => $page->updated_at?->utc()->toAtomString(),
+                        'changefreq' => 'monthly',
+                        'priority' => '0.6',
                     ];
                 });
 

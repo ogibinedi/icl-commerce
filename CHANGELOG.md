@@ -6,6 +6,15 @@ Semua perubahan penting pada proyek **ICL Commerce** dicatat di dokumen ini. For
 
 ### Added / Changed
 
+- **Pemisahan UI Panel Admin, CMS Halaman/Situs, Pengaturan Toko & Menu Dinamis:**
+  - Memisahkan layout backoffice (`resources/views/layouts/admin.blade.php` & `admin-sidebar-content.blade.php`) sepenuhnya dari storefront (`resources/views/layouts/app.blade.php`) untuk seluruh halaman `/admin*` dan `/stores/{store}/admin*` dengan sidebar desktop persisten, drawer Offcanvas mobile, dan penghapusan `<x-store-admin-nav>` usang.
+  - Menambahkan migrasi `site_settings`, `cms_pages`, `navigation_menus`, dan profil/banner `stores` (`description`, `announcement_text`, `contact_email`), model `SiteSetting`/`CmsPage`/`NavigationMenu`, utilitas `SafeUrl` & `SafeCmsText`, `SiteConfigService`, `SiteConfigSeeder`, serta view composer `AdminLayoutComposer` & `StorefrontNavigationComposer`.
+  - Menambahkan halaman statis publik `/pages/{slug}` (`Web\CmsPageController`, `storefront/page.blade.php`, dan integrasi `/sitemap.xml`), panel Super Admin `/admin/cms` (`SuperAdminCmsManager.vue`, endpoint `/api/v1/admin/cms/*`) untuk pengaturan situs, halaman statis, dan menu dinamis storefront/sidebar dengan proteksi *hard role ceiling*, serta halaman & API Pengaturan Profil Toko khusus Owner (`/stores/{store}/admin/settings`, `StoreSettingsManager.vue`, `/api/v1/stores/{store}/admin/settings`).
+
+- **Dashboard Panel Analitik Toko & Super Admin (Tema Hijau):**
+  - Menambahkan `DashboardAnalyticsService` untuk menghitung metrik real-time (KPI pendapatan, jumlah order, pelanggan unik lintas tamu/member, AOV, delta perbandingan periode, sparkline SVG, seri grafik pendapatan harian/mingguan, donat breakdown status, pipeline pemenuhan, komposisi kategori, top 5 produk terlaris, pesanan terbaru, dan antrean alert yang difilter berdasarkan peran agar `staff` tidak melihat antrean verifikasi pembayaran/late settlement).
+  - Menambahkan endpoint `GET /api/v1/stores/{store}/admin/dashboard` (`StoreAdmin\DashboardController`) dan `GET /api/v1/admin/dashboard` (`Admin\DashboardController`), halaman Web `/stores/{store}/admin` (`StoreAdmin\DashboardPageController`, `dashboard.blade.php`, `StoreDashboardPanel.vue`), komponen bersama `AnalyticsDashboardView.vue`, serta tab `Ringkasan` + `Pembayaran` di `SuperAdminPanel.vue` (dan mengganti tautan 403 non-member toko di Panel Pusat menjadi tautan `Etalase Toko`).
+
 - **Akun Dummy Per Level, Halaman Cek Pesanan Tamu & Fitur Wishlist Penuh:**
   - Menambahkan akun demo `admin@icl-commerce.local` (`StoreRole::ADMIN`) dan `staff@icl-commerce.local` (`StoreRole::STAFF`) pada `StoreAndUserSeeder` (hanya pada env `local`/`testing`) beserta pembaruan `README.md`.
   - Menambahkan halaman `/cek-pesanan` (`CheckoutPageController::guestLookup`, `GuestOrderLookup.vue`) dan tautan navigasi (header, footer, serta struk checkout) agar guest dapat mengecek hasil checkout/order (`CHK-*`/`ORD-*`) memakai sesi `icl_guest_token` maupun header `X-Guest-Access-Token`, melanjutkan pembayaran Midtrans/manual, membatalkan order pending, mengonfirmasi selesai, dan melacak resi.

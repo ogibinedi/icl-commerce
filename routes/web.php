@@ -1,14 +1,18 @@
 <?php
 
+use App\Http\Controllers\Web\Admin\CmsSettingsPageController;
 use App\Http\Controllers\Web\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Web\Auth\AccountController;
 use App\Http\Controllers\Web\Auth\LoginController;
 use App\Http\Controllers\Web\Auth\RegisterController;
 use App\Http\Controllers\Web\CheckoutPageController;
+use App\Http\Controllers\Web\CmsPageController;
 use App\Http\Controllers\Web\SitemapController;
+use App\Http\Controllers\Web\StoreAdmin\DashboardPageController as StoreAdminDashboardPageController;
 use App\Http\Controllers\Web\StoreAdmin\MemberPageController as StoreAdminMemberPageController;
 use App\Http\Controllers\Web\StoreAdmin\OrderPageController as StoreAdminOrderPageController;
 use App\Http\Controllers\Web\StoreAdmin\ProductPageController as StoreAdminProductPageController;
+use App\Http\Controllers\Web\StoreAdmin\SettingsPageController as StoreAdminSettingsPageController;
 use App\Http\Controllers\Web\StorefrontController;
 use Illuminate\Support\Facades\Route;
 
@@ -25,6 +29,7 @@ Route::middleware('throttle:web-public')->group(function (): void {
     Route::get('/checkout', [CheckoutPageController::class, 'checkout'])->name('checkout.index');
     Route::get('/cek-pesanan', [CheckoutPageController::class, 'guestLookup'])->name('orders.guest_lookup');
     Route::get('/wishlist', [CheckoutPageController::class, 'wishlist'])->name('wishlist.index');
+    Route::get('/pages/{slug}', [CmsPageController::class, 'show'])->name('pages.show');
     Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
 });
 
@@ -50,15 +55,20 @@ Route::prefix('admin')
     ->middleware(['auth', 'active.user', 'super.admin'])
     ->group(function (): void {
         Route::get('/', AdminDashboardController::class)->name('dashboard');
+        Route::get('/cms', CmsSettingsPageController::class)->name('cms');
     });
 
 Route::prefix('stores/{store}/admin')
     ->name('store.admin.')
     ->middleware(['auth', 'active.user', 'store.context', 'store.member:owner,admin,staff'])
     ->group(function (): void {
+        Route::get('/', StoreAdminDashboardPageController::class)->name('dashboard');
         Route::get('/products', StoreAdminProductPageController::class)->name('products.index');
         Route::get('/orders', StoreAdminOrderPageController::class)->name('orders.index');
         Route::get('/members', StoreAdminMemberPageController::class)
             ->middleware('store.member:owner')
             ->name('members.index');
+        Route::get('/settings', StoreAdminSettingsPageController::class)
+            ->middleware('store.member:owner')
+            ->name('settings');
     });
