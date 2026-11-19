@@ -30,28 +30,28 @@
         </div>
         <div class="col-12 col-lg-6">
             <div class="row g-2">
-                <div class="col-6">
+                <div class="col-12 col-sm-6">
                     <div class="bg-white bg-opacity-90 border rounded-3 p-3 h-100">
                         <i class="fa-solid fa-truck-fast text-primary mb-2 d-block"></i>
                         <div class="fw-bold small text-dark">Pengiriman Prioritas</div>
                         <div class="text-secondary" style="font-size: 0.76rem;">Estimasi berat &amp; ongkir akurat</div>
                     </div>
                 </div>
-                <div class="col-6">
+                <div class="col-12 col-sm-6">
                     <div class="bg-white bg-opacity-90 border rounded-3 p-3 h-100">
                         <i class="fa-solid fa-tags text-primary mb-2 d-block"></i>
                         <div class="fw-bold small text-dark">Penawaran Eksklusif</div>
                         <div class="text-secondary" style="font-size: 0.76rem;">Kode promo khusus member</div>
                     </div>
                 </div>
-                <div class="col-6">
+                <div class="col-12 col-sm-6">
                     <div class="bg-white bg-opacity-90 border rounded-3 p-3 h-100">
                         <i class="fa-solid fa-cubes text-primary mb-2 d-block"></i>
                         <div class="fw-bold small text-dark">Varian &amp; Rakitan</div>
                         <div class="text-secondary" style="font-size: 0.76rem;">Kombinasi multi-atribut fleksibel</div>
                     </div>
                 </div>
-                <div class="col-6">
+                <div class="col-12 col-sm-6">
                     <div class="bg-white bg-opacity-90 border rounded-3 p-3 h-100">
                         <i class="fa-solid fa-store text-primary mb-2 d-block"></i>
                         <div class="fw-bold small text-dark">Dukungan Multi-Toko</div>
@@ -64,7 +64,7 @@
 </section>
 
 <section class="mb-5" aria-label="Brand Pilihan">
-    <div class="d-flex align-items-center justify-content-between mb-3">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <h2 class="icl-section-heading mb-0">Brand &amp; Lini Produk Pilihan</h2>
         <span class="small text-secondary">Kurasi Resmi</span>
     </div>
@@ -81,7 +81,7 @@
 </section>
 
 <section class="mb-2" aria-label="Testimoni Pelanggan">
-    <div class="d-flex align-items-center justify-content-between mb-3">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <h2 class="icl-section-heading mb-0">Apa Kata Pelanggan Kami</h2>
         <span class="small text-secondary">Ulasan Pembeli (Preview)</span>
     </div>
@@ -89,20 +89,20 @@
         @foreach ($testimonials as $item)
             <div class="col-12 col-md-4">
                 <div class="icl-testimonial-card d-flex flex-column">
-                    <div class="d-flex align-items-center justify-content-between mb-2">
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="rounded-circle bg-success-subtle text-primary fw-bold d-inline-flex align-items-center justify-content-center" style="width: 40px; height: 40px; font-size: 0.82rem;">
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                        <div class="d-flex align-items-center gap-2 min-w-0">
+                            <div class="rounded-circle bg-success-subtle text-primary fw-bold d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 40px; height: 40px; font-size: 0.82rem;">
                                 {{ $item['initials'] }}
                             </div>
-                            <div>
-                                <div class="fw-bold small text-dark">{{ $item['name'] }}</div>
+                            <div class="min-w-0">
+                                <div class="fw-bold small text-dark text-break">{{ $item['name'] }}</div>
                                 <div class="text-success d-flex align-items-center gap-1" style="font-size: 0.72rem;">
-                                    <i class="fa-solid fa-circle-check"></i>
-                                    <span>{{ $item['role'] }}</span>
+                                    <i class="fa-solid fa-circle-check flex-shrink-0"></i>
+                                    <span class="text-break">{{ $item['role'] }}</span>
                                 </div>
                             </div>
                         </div>
-                        <i class="fa-solid fa-quote-right text-secondary opacity-25 fs-4"></i>
+                        <i class="fa-solid fa-quote-right text-secondary opacity-25 fs-4 flex-shrink-0"></i>
                     </div>
 
                     <div class="icl-rating-stars mb-2" aria-label="Rating {{ $item['rating'] }} dari 5">

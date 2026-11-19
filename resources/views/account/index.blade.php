@@ -11,15 +11,15 @@
             ->implode('') ?: 'U';
     @endphp
 
-    <div class="icl-surface-card p-4 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background: linear-gradient(125deg, #ffffff 0%, #eef5ee 100%);">
-        <div class="d-flex align-items-center gap-3">
+    <div class="icl-surface-card p-3 p-sm-4 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background: linear-gradient(125deg, #ffffff 0%, #eef5ee 100%);">
+        <div class="d-flex align-items-center gap-3 min-w-0">
             <div class="rounded-circle bg-primary text-white fw-bold d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 56px; height: 56px; font-size: 1.15rem;">
                 {{ $initials }}
             </div>
-            <div>
-                <h1 class="h5 fw-bold mb-1">Halo, {{ $user->name }}</h1>
+            <div class="min-w-0">
+                <h1 class="h5 fw-bold mb-1 text-break">Halo, {{ $user->name }}</h1>
                 <div class="small text-secondary d-flex flex-wrap align-items-center gap-2">
-                    <span>{{ $user->email }}</span>
+                    <span class="text-break">{{ $user->email }}</span>
                     <span>&bull;</span>
                     <span class="badge bg-success-subtle text-primary rounded-pill fw-semibold">
                         {{ $user->is_super_admin ? 'Super Admin' : 'Pengguna' }}
@@ -42,17 +42,17 @@
                     <span>Profil Akun</span>
                 </h2>
                 <dl class="row mb-0 small g-2">
-                    <dt class="col-4 text-secondary">Nama</dt>
-                    <dd class="col-8 fw-medium text-dark">{{ $user->name }}</dd>
+                    <dt class="col-12 col-sm-4 text-secondary">Nama</dt>
+                    <dd class="col-12 col-sm-8 fw-medium text-dark text-break">{{ $user->name }}</dd>
 
-                    <dt class="col-4 text-secondary">Email</dt>
-                    <dd class="col-8 text-dark">{{ $user->email }}</dd>
+                    <dt class="col-12 col-sm-4 text-secondary">Email</dt>
+                    <dd class="col-12 col-sm-8 text-dark text-break">{{ $user->email }}</dd>
 
-                    <dt class="col-4 text-secondary">Telepon</dt>
-                    <dd class="col-8 tabular-nums text-dark">{{ $user->phone ?? '-' }}</dd>
+                    <dt class="col-12 col-sm-4 text-secondary">Telepon</dt>
+                    <dd class="col-12 col-sm-8 tabular-nums text-dark text-break">{{ $user->phone ?? '-' }}</dd>
 
-                    <dt class="col-4 text-secondary">Peran Platform</dt>
-                    <dd class="col-8">
+                    <dt class="col-12 col-sm-4 text-secondary">Peran Platform</dt>
+                    <dd class="col-12 col-sm-8">
                         <span class="badge bg-light border text-dark">
                             {{ $user->is_super_admin ? 'Super Admin' : 'Pengguna' }}
                         </span>

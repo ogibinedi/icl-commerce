@@ -23,7 +23,7 @@
 
 @section('content')
     <nav aria-label="breadcrumb" class="mb-3">
-        <ol class="breadcrumb small bg-white border rounded-pill px-3 py-2 d-inline-flex mb-0">
+        <ol class="breadcrumb small bg-white border rounded-3 px-3 py-2 d-flex flex-wrap mb-0">
             <li class="breadcrumb-item">
                 <a href="{{ route('home') }}" class="text-decoration-none text-secondary">Beranda</a>
             </li>
@@ -34,7 +34,7 @@
                     </a>
                 </li>
             @endif
-            <li class="breadcrumb-item active text-primary fw-semibold" aria-current="page">{{ $product['name'] }}</li>
+            <li class="breadcrumb-item active text-primary fw-semibold text-break" aria-current="page">{{ $product['name'] }}</li>
         </ol>
     </nav>
 

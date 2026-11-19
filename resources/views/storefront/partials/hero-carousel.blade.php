@@ -21,7 +21,7 @@
             @foreach ($heroSlides as $idx => $slide)
                 <div class="carousel-item {{ $idx === 0 ? 'active' : '' }}">
                     <div class="icl-hero-slide theme-{{ $slide['theme'] }}">
-                        <div class="icl-hero-discount-seal d-none d-md-flex">
+                        <div class="icl-hero-discount-seal d-none d-lg-flex">
                             <span style="font-size: 0.62rem; letter-spacing: 0.04em;">{{ $slide['badge_top'] }}</span>
                             <span class="fw-bold fs-4 my-0">{{ $slide['badge_value'] }}</span>
                             <span style="font-size: 0.62rem; letter-spacing: 0.04em;">{{ $slide['badge_bottom'] }}</span>

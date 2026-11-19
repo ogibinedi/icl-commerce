@@ -7,7 +7,7 @@
         <div class="col-12 col-lg-9 col-xl-8">
             <div class="icl-auth-shell">
                 <div class="row g-0">
-                    <div class="col-12 col-md-5 icl-auth-aside p-4 p-lg-5 d-flex flex-column justify-content-between">
+                    <div class="col-12 col-md-5 icl-auth-aside p-3 p-sm-4 p-lg-5 d-flex flex-column justify-content-between">
                         <div>
                             <span class="badge bg-white text-primary rounded-pill px-3 py-1 mb-3 fw-semibold">
                                 <i class="fa-solid fa-leaf me-1"></i>ICL Commerce
@@ -34,7 +34,7 @@
                         </div>
                     </div>
 
-                    <div class="col-12 col-md-7 p-4 p-lg-5">
+                    <div class="col-12 col-md-7 p-3 p-sm-4 p-lg-5">
                         <h2 class="h5 fw-bold mb-1">Masuk ke Akun</h2>
                         <p class="text-secondary small mb-4">Gunakan email dan kata sandi terdaftar.</p>
 

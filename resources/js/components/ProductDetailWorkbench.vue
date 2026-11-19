@@ -338,22 +338,22 @@ async function handleAddToCart() {
         </div>
 
         <div class="col-12 col-md-7">
-            <div class="icl-surface-card p-4 mb-3">
+            <div class="icl-surface-card p-3 p-sm-4 mb-3">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                    <span class="badge bg-success-subtle text-primary rounded-pill px-3 py-1 fw-semibold">
+                    <span class="badge icl-badge-wrap bg-success-subtle text-primary rounded-pill px-3 py-1 fw-semibold">
                         {{ product.category?.name }}
                     </span>
                     <a
                         v-if="product.store"
                         :href="`/stores/${product.store.slug}`"
-                        class="badge bg-light text-dark border rounded-pill text-decoration-none px-3 py-2 fw-medium"
+                        class="badge icl-badge-wrap bg-light text-dark border rounded-pill text-decoration-none px-3 py-2 fw-medium"
                     >
                         <i class="fa-solid fa-store text-primary me-1"></i>
                         {{ product.store.name }}
                     </a>
                 </div>
 
-                <h1 class="h4 fw-bold mb-2 text-dark">{{ product.name }}</h1>
+                <h1 class="h4 fw-bold mb-2 text-dark text-break">{{ product.name }}</h1>
 
                 <div class="d-flex align-items-center gap-2 mb-3 small">
                     <span class="icl-rating-stars" aria-hidden="true">
@@ -404,7 +404,7 @@ async function handleAddToCart() {
                                 v-for="opt in axis.options"
                                 :key="opt.code"
                                 type="button"
-                                class="btn btn-sm rounded-3 px-3"
+                                class="btn btn-sm rounded-3 px-3 text-wrap text-start mw-100"
                                 :class="[
                                     selectedOptions[axis.code] === opt.code
                                         ? 'btn-primary fw-semibold'
@@ -433,8 +433,8 @@ async function handleAddToCart() {
                         :key="group.id"
                         class="mb-3"
                     >
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <div class="small fw-semibold text-dark">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <div class="small fw-semibold text-dark text-break">
                                 {{ group.name }}
                             </div>
                             <span class="badge bg-light border text-secondary rounded-pill">
@@ -457,7 +457,7 @@ async function handleAddToCart() {
                                 v-for="opt in group.options"
                                 :key="opt.id"
                                 type="button"
-                                class="btn btn-sm rounded-3 text-start"
+                                class="btn btn-sm rounded-3 text-start text-wrap mw-100"
                                 :class="[
                                     selectedSingleAddons[group.id] === opt.id
                                         ? 'btn-primary fw-semibold'
@@ -487,28 +487,28 @@ async function handleAddToCart() {
                             <label
                                 v-for="opt in group.options"
                                 :key="opt.id"
-                                class="border rounded-3 px-3 py-2 d-flex align-items-center justify-content-between gap-2 small"
+                                class="border rounded-3 px-3 py-2 d-flex flex-wrap align-items-center justify-content-between gap-2 small"
                                 :class="{
                                     'border-primary bg-success-subtle': (selectedMultiAddons[group.id] || []).includes(opt.id),
                                     'opacity-50': !opt.in_stock,
                                 }"
                                 style="cursor: pointer;"
                             >
-                                <span class="d-flex align-items-center gap-2">
+                                <span class="d-flex flex-wrap align-items-center gap-2 icl-wrap-anywhere flex-grow-1">
                                     <input
                                         type="checkbox"
-                                        class="form-check-input mt-0"
+                                        class="form-check-input mt-0 flex-shrink-0"
                                         :disabled="!opt.in_stock"
                                         :checked="(selectedMultiAddons[group.id] || []).includes(opt.id)"
                                         @change="toggleMultiAddon(group.id, opt.id)"
                                     />
-                                    <span class="fw-medium text-dark">{{ opt.label }}</span>
-                                    <span v-if="opt.condition_label" class="badge text-bg-light border text-secondary">
+                                    <span class="fw-medium text-dark text-break">{{ opt.label }}</span>
+                                    <span v-if="opt.condition_label" class="badge icl-badge-wrap text-bg-light border text-secondary">
                                         {{ opt.condition_label }}
                                     </span>
                                     <span v-if="!opt.in_stock" class="text-danger">(Habis)</span>
                                 </span>
-                                <span class="tabular-nums fw-semibold text-primary">
+                                <span class="tabular-nums fw-semibold text-primary flex-shrink-0 ms-auto">
                                     {{ opt.price > 0 ? `+${formatIdr(opt.price)}` : 'Gratis' }}
                                 </span>
                             </label>
@@ -597,14 +597,14 @@ async function handleAddToCart() {
                 </div>
             </div>
 
-            <div class="icl-surface-card p-4 mb-3">
+            <div class="icl-surface-card p-3 p-sm-4 mb-3">
                 <h2 class="h6 fw-bold mb-3">Deskripsi Produk</h2>
-                <p class="mb-0 text-secondary" style="white-space: pre-line;">
+                <p class="mb-0 text-secondary text-break" style="white-space: pre-line;">
                     {{ product.description || 'Belum ada deskripsi produk.' }}
                 </p>
             </div>
 
-            <div v-if="product.specifications && product.specifications.length > 0" class="icl-surface-card p-4">
+            <div v-if="product.specifications && product.specifications.length > 0" class="icl-surface-card p-3 p-sm-4">
                 <h2 class="h6 fw-bold mb-3">Spesifikasi</h2>
                 <div class="table-responsive">
                     <table class="table table-sm table-bordered mb-0 small">
@@ -626,15 +626,15 @@ async function handleAddToCart() {
 
     <div class="d-md-none fixed-bottom bg-white border-top shadow-sm px-3 py-2 sticky-mobile-cta">
         <div class="d-flex align-items-center justify-content-between gap-2">
-            <div>
+            <div class="min-w-0">
                 <div class="small text-secondary">Total Harga</div>
-                <div class="fw-bold text-primary tabular-nums">
+                <div class="fw-bold text-primary tabular-nums text-truncate">
                     {{ formatIdr(unitTotalPrice) }}
                 </div>
             </div>
             <button
                 type="button"
-                class="btn btn-primary rounded-3 px-3 py-2 fw-semibold icl-touch-btn"
+                class="btn btn-primary rounded-3 px-3 py-2 fw-semibold icl-touch-btn flex-shrink-0"
                 :disabled="!canPurchase || isSubmittingCart"
                 @click="handleAddToCart"
             >

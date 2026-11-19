@@ -492,11 +492,11 @@ onMounted(() => {
         <!-- Checkout Confirmation Receipt -->
         <div v-else-if="checkoutReceipt" class="row g-4">
             <div class="col-12 col-lg-8">
-                <div class="icl-surface-card p-4 mb-4">
+                <div class="icl-surface-card p-3 p-sm-4 mb-4">
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-3 mb-3 border-bottom">
-                        <div>
+                        <div class="icl-wrap-anywhere">
                             <div class="small text-secondary">Kode Checkout</div>
-                            <div class="fs-5 fw-bold text-primary tabular-nums">{{ checkoutReceipt.checkout.code }}</div>
+                            <div class="fs-5 fw-bold text-primary tabular-nums text-break">{{ checkoutReceipt.checkout.code }}</div>
                         </div>
                         <div class="text-md-end">
                             <div class="small text-secondary">Batas Reservasi Stok</div>
@@ -527,14 +527,14 @@ onMounted(() => {
                         class="border rounded-3 p-3 mb-3"
                     >
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-2 mb-3 border-bottom">
-                            <div>
-                                <div class="fw-bold text-dark">
+                            <div class="icl-wrap-anywhere">
+                                <div class="fw-bold text-dark text-break">
                                     <i class="fa-solid fa-store text-primary me-1" aria-hidden="true"></i>
                                     {{ order.store?.name || 'Toko' }}
                                 </div>
-                                <div class="small text-secondary tabular-nums">No. Pesanan: {{ order.code }}</div>
+                                <div class="small text-secondary tabular-nums text-break">No. Pesanan: {{ order.code }}</div>
                             </div>
-                            <div class="d-flex align-items-center gap-2">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
                                 <span
                                     class="badge rounded-pill px-3 py-2"
                                     :class="order.status === 'cancelled' ? 'bg-danger-subtle text-danger' : 'bg-success-subtle text-primary'"
@@ -553,36 +553,36 @@ onMounted(() => {
                             </div>
                         </div>
 
-                        <div v-for="line in order.items" :key="line.id" class="d-flex justify-content-between gap-3 py-2 border-bottom small">
-                            <div>
-                                <div class="fw-semibold text-dark">{{ line.product_name }}</div>
-                                <div class="text-secondary">SKU: {{ line.sku }} &bull; {{ line.qty }} unit</div>
+                        <div v-for="line in order.items" :key="line.id" class="d-flex flex-wrap justify-content-between align-items-start gap-2 py-2 border-bottom small">
+                            <div class="icl-wrap-anywhere flex-grow-1">
+                                <div class="fw-semibold text-dark text-break">{{ line.product_name }}</div>
+                                <div class="text-secondary text-break">SKU: {{ line.sku }} &bull; {{ line.qty }} unit</div>
                                 <div v-if="line.addons && line.addons.length > 0" class="d-flex flex-wrap gap-1 mt-1">
                                     <span
                                         v-for="addon in line.addons"
                                         :key="addon.id"
-                                        class="badge text-bg-light border text-secondary fw-normal"
+                                        class="badge icl-badge-wrap text-bg-light border text-secondary fw-normal"
                                     >
                                         + {{ addon.label }} ({{ formatIdr(addon.unit_price) }})
                                     </span>
                                 </div>
                             </div>
-                            <div class="fw-bold text-dark tabular-nums text-nowrap">
+                            <div class="fw-bold text-dark tabular-nums flex-shrink-0 ms-auto text-end">
                                 {{ formatIdr(line.subtotal) }}
                             </div>
                         </div>
 
-                        <div class="d-flex justify-content-between align-items-center pt-2 fw-bold">
+                        <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 pt-2 fw-bold">
                             <span>Total Toko</span>
-                            <span class="text-primary tabular-nums">{{ formatIdr(order.total) }}</span>
+                            <span class="text-primary tabular-nums ms-auto">{{ formatIdr(order.total) }}</span>
                         </div>
                     </div>
                 </div>
             </div>
 
             <div class="col-12 col-lg-4">
-                <div class="icl-surface-card p-4">
-                    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                <div class="icl-surface-card p-3 p-sm-4">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                         <h2 class="h6 fw-bold mb-0">Pembayaran Pesanan</h2>
                         <button
                             type="button"
@@ -595,9 +595,9 @@ onMounted(() => {
                         </button>
                     </div>
 
-                    <div class="d-flex justify-content-between align-items-center pb-3 mb-3 border-bottom">
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 pb-3 mb-3 border-bottom">
                         <span class="small text-secondary">Total Tagihan</span>
-                        <strong class="fs-5 text-primary tabular-nums">{{ formatIdr(checkoutReceipt.checkout.grand_total) }}</strong>
+                        <strong class="fs-5 text-primary tabular-nums ms-auto">{{ formatIdr(checkoutReceipt.checkout.grand_total) }}</strong>
                     </div>
 
                     <div v-if="paymentError" class="alert alert-danger small py-2 px-3 rounded-3 mb-3" role="alert">
@@ -647,7 +647,7 @@ onMounted(() => {
 
                             <div v-if="midtransPayment && midtransPayment.redirect_url" class="border rounded-3 p-3 bg-light-subtle mb-3">
                                 <div class="small text-secondary mb-1">ID Transaksi Gateway</div>
-                                <div class="small fw-semibold text-dark tabular-nums mb-2">{{ midtransPayment.external_order_id }}</div>
+                                <div class="small fw-semibold text-dark tabular-nums text-break mb-2">{{ midtransPayment.external_order_id }}</div>
                                 <div class="d-grid gap-2">
                                     <a
                                         :href="midtransPayment.redirect_url"
@@ -681,12 +681,12 @@ onMounted(() => {
                         </div>
 
                         <form v-else class="d-flex flex-column gap-3" @submit.prevent="uploadManualTransferProof">
-                            <div class="border rounded-3 p-3 bg-light-subtle small">
+                            <div class="border rounded-3 p-3 bg-light-subtle small icl-last-mb-0">
                                 <div class="fw-semibold text-dark mb-2">Rekening Tujuan Transfer</div>
                                 <div
                                     v-for="bank in manualTransferBanks"
                                     :key="bank.bank_code"
-                                    class="pb-2 mb-2 border-bottom last-mb-0"
+                                    class="pb-2 mb-2 border-bottom text-break"
                                 >
                                     <div class="fw-semibold text-primary">{{ bank.bank_name }}</div>
                                     <div class="fw-bold text-dark tabular-nums">{{ bank.account_number }}</div>
@@ -788,8 +788,8 @@ onMounted(() => {
                     class="icl-surface-card p-3 p-md-4 mb-3"
                 >
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-3 mb-3 border-bottom">
-                        <div class="fw-bold text-dark d-flex align-items-center gap-2">
-                            <i class="fa-solid fa-store text-primary" aria-hidden="true"></i>
+                        <div class="fw-bold text-dark d-flex align-items-center gap-2 icl-wrap-anywhere">
+                            <i class="fa-solid fa-store text-primary flex-shrink-0" aria-hidden="true"></i>
                             <span>{{ group.store?.name || 'Toko' }}</span>
                         </div>
                         <span class="small text-secondary tabular-nums">
@@ -800,9 +800,9 @@ onMounted(() => {
                     <div
                         v-for="item in group.items"
                         :key="item.id"
-                        class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 py-3 border-bottom"
+                        class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 py-3 border-bottom"
                     >
-                        <div class="d-flex align-items-start gap-3 min-w-0">
+                        <div class="d-flex align-items-start gap-3 flex-grow-1 min-w-0">
                             <img
                                 v-if="item.thumbnail_url"
                                 :src="item.thumbnail_url"
@@ -820,18 +820,18 @@ onMounted(() => {
                                 <i class="fa-regular fa-image"></i>
                             </div>
 
-                            <div class="min-w-0">
-                                <a :href="`/products/${item.product_slug}`" class="fw-semibold text-dark text-decoration-none d-block">
+                            <div class="icl-wrap-anywhere flex-grow-1">
+                                <a :href="`/products/${item.product_slug}`" class="fw-semibold text-dark text-decoration-none d-block text-break">
                                     {{ item.product_name }}
                                 </a>
-                                <div class="small text-secondary tabular-nums">
+                                <div class="small text-secondary tabular-nums text-break">
                                     SKU: {{ item.sku }} &bull; {{ formatIdr(item.effective_unit_price) }}/unit
                                 </div>
                                 <div v-if="item.addons && item.addons.length > 0" class="d-flex flex-wrap gap-1 mt-1">
                                     <span
                                         v-for="addon in item.addons"
                                         :key="addon.id"
-                                        class="badge text-bg-light border text-secondary fw-normal"
+                                        class="badge icl-badge-wrap text-bg-light border text-secondary fw-normal"
                                     >
                                         + {{ addon.label }} ({{ formatIdr(addon.price) }})
                                     </span>
@@ -843,7 +843,7 @@ onMounted(() => {
                             </div>
                         </div>
 
-                        <div class="d-flex align-items-center justify-content-between justify-content-sm-end gap-3 flex-shrink-0">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between justify-content-md-end gap-2 gap-sm-3 flex-shrink-0">
                             <div class="btn-group" role="group" :aria-label="`Atur jumlah ${item.product_name}`">
                                 <button
                                     type="button"
@@ -868,7 +868,7 @@ onMounted(() => {
                                 </button>
                             </div>
 
-                            <div class="text-end" style="min-width: 112px;">
+                            <div class="text-end ms-auto ms-md-0">
                                 <div class="fw-bold text-primary tabular-nums">{{ formatIdr(item.subtotal) }}</div>
                                 <div class="small text-secondary tabular-nums">{{ item.total_weight_grams }} g</div>
                             </div>
@@ -885,27 +885,27 @@ onMounted(() => {
                         </div>
                     </div>
 
-                    <div class="d-flex justify-content-between align-items-center pt-3 small">
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 pt-3 small">
                         <span class="text-secondary">Subtotal Toko</span>
-                        <strong class="text-dark tabular-nums">{{ formatIdr(group.subtotal) }}</strong>
+                        <strong class="text-dark tabular-nums ms-auto">{{ formatIdr(group.subtotal) }}</strong>
                     </div>
                 </div>
             </div>
 
             <aside class="col-12 col-lg-4 col-xl-3">
-                <div class="icl-filter-card p-4">
+                <div class="icl-filter-card p-3 p-sm-4">
                     <h2 class="h6 fw-bold mb-3">Ringkasan Belanja</h2>
-                    <div class="d-flex justify-content-between small text-secondary mb-2">
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 small text-secondary mb-2">
                         <span>Total Item</span>
-                        <span class="text-dark fw-semibold tabular-nums">{{ cart.total_qty }} unit</span>
+                        <span class="text-dark fw-semibold tabular-nums ms-auto">{{ cart.total_qty }} unit</span>
                     </div>
-                    <div class="d-flex justify-content-between small text-secondary mb-3 pb-3 border-bottom">
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 small text-secondary mb-3 pb-3 border-bottom">
                         <span>Total Berat Kirim</span>
-                        <span class="text-dark fw-semibold tabular-nums">{{ cart.total_weight_grams }} g</span>
+                        <span class="text-dark fw-semibold tabular-nums ms-auto">{{ cart.total_weight_grams }} g</span>
                     </div>
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-3">
                         <span class="fw-semibold">Subtotal</span>
-                        <strong class="fs-5 text-primary tabular-nums">{{ formatIdr(cart.subtotal) }}</strong>
+                        <strong class="fs-5 text-primary tabular-nums ms-auto">{{ formatIdr(cart.subtotal) }}</strong>
                     </div>
 
                     <div v-if="!canProceedCheckout" class="alert alert-warning small py-2 px-3 mb-3">
@@ -951,7 +951,7 @@ onMounted(() => {
                 </div>
 
                 <!-- Buyer Details -->
-                <div class="icl-surface-card p-4 mb-4">
+                <div class="icl-surface-card p-3 p-sm-4 mb-4">
                     <h2 class="h6 fw-bold mb-3">1. Data Pemesan</h2>
                     <div class="row g-3">
                         <div class="col-12 col-md-4">
@@ -999,7 +999,7 @@ onMounted(() => {
                 </div>
 
                 <!-- Fulfillment & Address -->
-                <div class="icl-surface-card p-4 mb-4">
+                <div class="icl-surface-card p-3 p-sm-4 mb-4">
                     <h2 class="h6 fw-bold mb-3">2. Metode Pemenuhan &amp; Alamat</h2>
 
                     <div class="d-flex flex-wrap gap-2 mb-3" role="radiogroup" aria-label="Pilih metode pemenuhan">
@@ -1142,9 +1142,9 @@ onMounted(() => {
                 </div>
 
                 <!-- Per-Store Notes -->
-                <div class="icl-surface-card p-4">
+                <div class="icl-surface-card p-3 p-sm-4 icl-last-mb-0">
                     <h2 class="h6 fw-bold mb-3">3. Catatan untuk Toko (Opsional)</h2>
-                    <div v-for="group in storeGroups" :key="group.store?.id || 0" class="mb-3 last-mb-0">
+                    <div v-for="group in storeGroups" :key="group.store?.id || 0" class="mb-3">
                         <label :for="`storeNote-${group.store?.id}`" class="form-label small fw-semibold">
                             Catatan untuk {{ group.store?.name }}
                         </label>
@@ -1162,49 +1162,56 @@ onMounted(() => {
 
             <!-- Sticky Checkout Summary -->
             <aside class="col-12 col-lg-5 col-xl-4">
-                <div class="icl-filter-card p-4">
+                <div class="icl-filter-card p-3 p-sm-4">
                     <h2 class="h6 fw-bold mb-3">Ringkasan Pesanan</h2>
 
                     <div
                         v-for="group in storeGroups"
                         :key="group.store?.id || 0"
-                        class="mb-3 pb-3 border-bottom"
+                        class="mb-3 pb-2 border-bottom"
                     >
-                        <div class="small fw-bold text-dark mb-2">
-                            <i class="fa-solid fa-store text-primary me-1" aria-hidden="true"></i>
-                            {{ group.store?.name }}
+                        <div class="small fw-bold text-dark mb-2 d-flex align-items-center gap-1 icl-wrap-anywhere">
+                            <i class="fa-solid fa-store text-primary flex-shrink-0" aria-hidden="true"></i>
+                            <span>{{ group.store?.name }}</span>
                         </div>
                         <div
                             v-for="item in group.items"
                             :key="item.id"
-                            class="d-flex justify-content-between gap-2 small mb-2"
+                            class="d-flex flex-wrap justify-content-between align-items-start gap-2 small py-2 border-top border-light-subtle"
                         >
-                            <div class="min-w-0">
-                                <div class="text-dark fw-medium text-truncate">{{ item.product_name }}</div>
-                                <div class="text-secondary" style="font-size: 0.75rem;">
+                            <div class="icl-wrap-anywhere flex-grow-1">
+                                <div class="text-dark fw-semibold text-break lh-sm">{{ item.product_name }}</div>
+                                <div class="text-secondary tabular-nums mt-1" style="font-size: 0.78rem;">
                                     {{ item.qty }}x {{ formatIdr(item.effective_unit_price) }}
                                 </div>
-                                <div v-if="item.addons && item.addons.length > 0" class="text-secondary" style="font-size: 0.72rem;">
-                                    + {{ item.addons.map((a) => a.label).join(', ') }}
+                                <div v-if="item.addons && item.addons.length > 0" class="d-flex flex-wrap gap-1 mt-1">
+                                    <span
+                                        v-for="addon in item.addons"
+                                        :key="addon.id"
+                                        class="badge icl-badge-wrap text-bg-light border text-secondary fw-normal"
+                                        style="font-size: 0.72rem;"
+                                    >
+                                        + {{ addon.label }}
+                                    </span>
                                 </div>
                             </div>
-                            <span class="fw-semibold text-dark tabular-nums text-nowrap">
+                            <span class="fw-bold text-dark tabular-nums flex-shrink-0 ms-auto text-end">
                                 {{ formatIdr(item.subtotal) }}
                             </span>
                         </div>
                     </div>
 
-                    <div class="d-flex justify-content-between small text-secondary mb-2">
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 small text-secondary mb-2">
                         <span>Total Item ({{ cart.total_qty }} unit)</span>
-                        <span class="tabular-nums">{{ formatIdr(cart.subtotal) }}</span>
+                        <span class="tabular-nums text-dark fw-medium ms-auto">{{ formatIdr(cart.subtotal) }}</span>
                     </div>
-                    <div class="d-flex justify-content-between small text-secondary mb-3 pb-3 border-bottom">
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 small text-secondary mb-3 pb-3 border-bottom">
                         <span>Estimasi Ongkir</span>
-                        <span class="tabular-nums">Rp 0 (Fase 5)</span>
+                        <span class="tabular-nums ms-auto">Rp 0 (Fase 5)</span>
                     </div>
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-3">
                         <span class="fw-bold">Total Pembayaran</span>
-                        <strong class="fs-5 text-primary tabular-nums">{{ formatIdr(cart.subtotal) }}</strong>
+                        <strong class="fs-5 text-primary tabular-nums ms-auto">{{ formatIdr(cart.subtotal) }}</strong>
                     </div>
 
                     <button

@@ -581,12 +581,12 @@ onMounted(fetchProducts);
 <template>
     <div>
         <div class="icl-surface-card p-3 p-md-4 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2" style="background: linear-gradient(125deg, #ffffff 0%, #eef5ee 100%);">
-            <div class="d-flex align-items-center gap-3">
+            <div class="d-flex align-items-center gap-3 min-w-0">
                 <div class="icl-brand-mark">
                     <i class="fa-solid fa-boxes-stacked"></i>
                 </div>
-                <div>
-                    <h1 class="h5 fw-bold mb-0">Kelola Produk: {{ store.name }}</h1>
+                <div class="min-w-0">
+                    <h1 class="h5 fw-bold mb-0 text-break">Kelola Produk: {{ store.name }}</h1>
                     <div class="small text-secondary">Peran: <strong class="text-primary">{{ store.role }}</strong></div>
                 </div>
             </div>
@@ -666,7 +666,7 @@ onMounted(fetchProducts);
                 <div class="border-top pt-3 mb-3">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                         <div class="small fw-bold">Daftar Varian & SKU</div>
-                        <div class="d-flex gap-2">
+                        <div class="d-flex flex-wrap gap-2">
                             <button
                                 v-if="variantAttributes.length > 0"
                                 type="button"
@@ -709,34 +709,38 @@ onMounted(fetchProducts);
                         <div class="row g-3 mb-3">
                             <div v-for="va in variantAttributes" :key="va.code" class="col-12 col-md-6">
                                 <div class="bg-white border rounded p-2">
-                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
                                         <span class="small fw-semibold">{{ va.name }}</span>
                                         <span class="small text-secondary">+Harga / +Berat opsional</span>
                                     </div>
-                                    <div v-for="opt in va.options || []" :key="opt.code" class="d-flex align-items-center gap-2 mb-1">
-                                        <input
-                                            v-model="getMatrixOptionEntry(va.code, opt.code).enabled"
-                                            type="checkbox"
-                                            class="form-check-input mt-0"
-                                            :id="`mx-${va.code}-${opt.code}`"
-                                        />
-                                        <label class="small flex-grow-1" :for="`mx-${va.code}-${opt.code}`">{{ opt.value }}</label>
-                                        <input
-                                            v-model.number="getMatrixOptionEntry(va.code, opt.code).priceDelta"
-                                            type="number"
-                                            class="form-control form-control-sm tabular-nums"
-                                            style="width: 110px;"
-                                            placeholder="+Rp"
-                                            title="Selisih harga (Rp)"
-                                        />
-                                        <input
-                                            v-model.number="getMatrixOptionEntry(va.code, opt.code).weightDelta"
-                                            type="number"
-                                            class="form-control form-control-sm tabular-nums"
-                                            style="width: 78px;"
-                                            placeholder="+g"
-                                            title="Selisih berat (g)"
-                                        />
+                                    <div v-for="opt in va.options || []" :key="opt.code" class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                        <div class="d-flex align-items-center gap-2 flex-grow-1 min-w-0">
+                                            <input
+                                                v-model="getMatrixOptionEntry(va.code, opt.code).enabled"
+                                                type="checkbox"
+                                                class="form-check-input mt-0 flex-shrink-0"
+                                                :id="`mx-${va.code}-${opt.code}`"
+                                            />
+                                            <label class="small text-break" :for="`mx-${va.code}-${opt.code}`">{{ opt.value }}</label>
+                                        </div>
+                                        <div class="d-flex align-items-center gap-1 ms-auto">
+                                            <input
+                                                v-model.number="getMatrixOptionEntry(va.code, opt.code).priceDelta"
+                                                type="number"
+                                                class="form-control form-control-sm tabular-nums"
+                                                style="width: 100px;"
+                                                placeholder="+Rp"
+                                                title="Selisih harga (Rp)"
+                                            />
+                                            <input
+                                                v-model.number="getMatrixOptionEntry(va.code, opt.code).weightDelta"
+                                                type="number"
+                                                class="form-control form-control-sm tabular-nums"
+                                                style="width: 72px;"
+                                                placeholder="+g"
+                                                title="Selisih berat (g)"
+                                            />
+                                        </div>
                                     </div>
 
                                     <div class="input-group input-group-sm mt-2">
@@ -807,7 +811,7 @@ onMounted(fetchProducts);
                 </div>
 
                 <div class="border-top pt-3 mb-3">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                         <div>
                             <div class="small fw-bold">Komponen & Add-on Berdiri Sendiri (Opsional)</div>
                             <div class="small text-secondary">
@@ -906,7 +910,7 @@ onMounted(fetchProducts);
         </div>
 
         <div v-if="stockTarget" class="icl-surface-card p-3 p-md-4 mb-3">
-            <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <strong class="small">Sesuaikan Stok SKU: {{ stockTarget.sku }}</strong>
                 <button type="button" class="btn btn-sm btn-outline-secondary" @click="stockTarget = null">Tutup</button>
             </div>
@@ -936,7 +940,7 @@ onMounted(fetchProducts);
         </div>
 
         <div v-if="imageTargetProduct" class="icl-surface-card p-3 p-md-4 mb-3">
-            <div class="d-flex justify-content-between align-items-center mb-2">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <strong class="small">Galeri Foto WebP: {{ imageTargetProduct.name }}</strong>
                 <button type="button" class="btn btn-sm btn-outline-secondary" @click="imageTargetProduct = null">Tutup</button>
             </div>
@@ -1001,7 +1005,7 @@ onMounted(fetchProducts);
                             </td>
                             <td>{{ p.category?.name }}</td>
                             <td>
-                                <div v-for="v in p.variants" :key="v.id" class="d-flex align-items-center gap-2 mb-1 tabular-nums">
+                                <div v-for="v in p.variants" :key="v.id" class="d-flex flex-wrap align-items-center gap-2 mb-1 tabular-nums">
                                     <span class="badge text-bg-light border text-dark">{{ v.sku }}</span>
                                     <span>{{ formatIdr(v.price) }}</span>
                                     <span class="text-secondary">

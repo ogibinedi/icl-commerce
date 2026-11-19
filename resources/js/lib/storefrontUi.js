@@ -152,7 +152,7 @@ function renderCartDrawer({ loading = false, error = '', cart = currentCart } = 
                 ? `<div class="d-flex flex-wrap gap-1 mt-1">${item.addons
                     .map(
                         (addon) =>
-                            `<span class="badge text-bg-light border text-secondary fw-normal" style="font-size: 0.7rem;">+${escapeHtml(addon.label || '')}</span>`,
+                            `<span class="badge icl-badge-wrap text-bg-light border text-secondary fw-normal" style="font-size: 0.7rem;">+${escapeHtml(addon.label || '')}</span>`,
                     )
                     .join('')}</div>`
                 : '';
@@ -164,11 +164,11 @@ function renderCartDrawer({ loading = false, error = '', cart = currentCart } = 
             return `
                 <div class="p-2 p-sm-3 border rounded-3 bg-white">
                     <div class="d-flex align-items-start justify-content-between gap-2">
-                        <div class="min-w-0">
-                            <a href="/products/${encodeURIComponent(item.product_slug || '')}" class="fw-semibold small text-dark text-decoration-none d-block text-truncate">
+                        <div class="icl-wrap-anywhere flex-grow-1">
+                            <a href="/products/${encodeURIComponent(item.product_slug || '')}" class="fw-semibold small text-dark text-decoration-none d-block text-break">
                                 ${escapeHtml(item.product_name || 'Produk')}
                             </a>
-                            <div class="text-secondary" style="font-size: 0.75rem;">
+                            <div class="text-secondary text-break" style="font-size: 0.75rem;">
                                 SKU: ${escapeHtml(item.sku || '-')}
                             </div>
                             ${addonsHtml}
@@ -176,7 +176,7 @@ function renderCartDrawer({ loading = false, error = '', cart = currentCart } = 
                         </div>
                         <button
                             type="button"
-                            class="btn btn-sm btn-outline-secondary border-0 icl-touch-btn"
+                            class="btn btn-sm btn-outline-secondary border-0 icl-touch-btn flex-shrink-0"
                             data-cart-remove-id="${Number(item.id)}"
                             aria-label="Hapus ${escapeHtml(item.product_name || 'item')} dari keranjang"
                             ${cartBusy ? 'disabled' : ''}
@@ -184,7 +184,7 @@ function renderCartDrawer({ loading = false, error = '', cart = currentCart } = 
                             <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
                         </button>
                     </div>
-                    <div class="d-flex align-items-center justify-content-between gap-2 mt-2 pt-2 border-top">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top">
                         <div class="btn-group btn-group-sm" role="group" aria-label="Atur jumlah item">
                             <button
                                 type="button"
@@ -212,7 +212,7 @@ function renderCartDrawer({ loading = false, error = '', cart = currentCart } = 
                                 <i class="fa-solid fa-plus" aria-hidden="true"></i>
                             </button>
                         </div>
-                        <div class="fw-bold text-primary small tabular-nums">
+                        <div class="fw-bold text-primary small tabular-nums ms-auto">
                             ${formatIdr(Number(item.subtotal || 0))}
                         </div>
                     </div>

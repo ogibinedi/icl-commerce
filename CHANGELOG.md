@@ -58,6 +58,9 @@ Semua perubahan penting pada proyek **ICL Commerce** dicatat di dokumen ini. For
   - Memperbaiki logika `selectOption()` dan `optionState()` di `ProductDetailWorkbench.vue` agar matriks varian sparse tidak kembali ke varian pertama saat memilih kombinasi ukuran/warna yang belum tersedia berpasangan.
   - Memperbaiki serialisasi `PublicProductDetailResource` di `StorefrontController::renderProductDetail()` sehingga `og:image` dan `image` Schema.org JSON-LD tidak bernilai `null`.
   - Menambahkan `App\Support\MediaUrl` untuk menghasilkan URL `/storage/...` mengikuti host HTTP aktif pada driver disk lokal `public` dan membedakan harga varian contoh di `DemoProductSeeder`.
+- **Responsivitas Mobile & Pencegahan Tabrakan Teks Lintas Halaman:**
+  - Memperbaiki layout `Ringkasan Pesanan`, baris item keranjang, kartu resi pesanan, dan chip add-on pada `CheckoutWorkbench.vue` agar bebas tabrakan dan horizontal overflow di layar sempit (`overflow-x: clip`, `.icl-wrap-anywhere`, `.icl-badge-wrap`, `flex-wrap`, `ms-auto`).
+  - Memperbaiki potensi tabrakan/overflow mobile di header & drawer keranjang (`layouts/app.blade.php`, `storefrontUi.js`), hero carousel & banner landing (`hero-carousel.blade.php`, `landing-sections.blade.php`, `landing-footer-sections.blade.php`), kartu produk & katalog (`product-card.blade.php`, `catalog.blade.php`), PDP (`product-detail.blade.php`, `ProductDetailWorkbench.vue`), akun & auth (`account/index.blade.php`, `auth/login.blade.php`, `auth/register.blade.php`), serta admin produk (`StoreProductManager.vue`).
 
 ### Added (Lanjutan Fase 2)
 

@@ -37,19 +37,19 @@
 
     @if ($activeStore)
         <div class="icl-surface-card p-3 p-md-4 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-3" style="background: linear-gradient(125deg, #ffffff 0%, #eef5ee 100%);">
-            <div class="d-flex align-items-center gap-3">
+            <div class="d-flex align-items-center gap-3 min-w-0">
                 <div class="icl-brand-mark" style="width: 52px; height: 52px; font-size: 1.25rem;">
                     <i class="fa-solid fa-store"></i>
                 </div>
-                <div>
+                <div class="min-w-0">
                     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                        <h1 class="h5 fw-bold mb-0">{{ $activeStore->name }}</h1>
+                        <h1 class="h5 fw-bold mb-0 text-break">{{ $activeStore->name }}</h1>
                         <span class="badge bg-success-subtle text-primary rounded-pill fw-semibold">
                             <i class="fa-solid fa-circle-check me-1"></i>Toko Terverifikasi
                         </span>
                     </div>
                     @if ($activeStore->address_line)
-                        <div class="small text-secondary">
+                        <div class="small text-secondary text-break">
                             <i class="fa-solid fa-location-dot text-primary me-1"></i>
                             {{ $activeStore->address_line }}
                         </div>

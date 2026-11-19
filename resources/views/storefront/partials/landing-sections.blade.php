@@ -30,7 +30,7 @@
 
 @if ($flatCategoryCards->isNotEmpty())
     <section class="mb-4" aria-label="Jelajahi Kategori">
-        <div class="d-flex align-items-center justify-content-between mb-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
             <h2 class="icl-section-heading mb-0">Jelajahi Kategori</h2>
             <a href="#katalog-produk" class="icl-section-link">
                 <span>Lihat Semua</span>
@@ -64,8 +64,8 @@
 
 @if ($dealProducts->isNotEmpty())
     <section id="promo-hari-ini" class="mb-4" aria-label="Promo Pilihan Hari Ini">
-        <div class="d-flex align-items-center justify-content-between mb-3">
-            <div class="d-flex align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div class="d-flex flex-wrap align-items-center gap-2">
                 <h2 class="icl-section-heading mb-0">Promo Pilihan Hari Ini</h2>
                 <span class="badge bg-danger-subtle text-danger rounded-pill fw-semibold">Pilihan Editor</span>
             </div>
@@ -110,7 +110,7 @@
     <div class="row g-3">
         <div class="col-12 col-lg-6">
             <div class="icl-promo-card is-summer h-100 d-flex align-items-center justify-content-between gap-3">
-                <div>
+                <div class="min-w-0">
                     <span class="badge bg-white text-primary border rounded-pill mb-2 px-3 py-1 fw-semibold">
                         Promo Musiman
                     </span>
@@ -128,12 +128,12 @@
 
         <div class="col-12 col-lg-6">
             <div class="icl-promo-card is-deal h-100 d-flex align-items-center justify-content-between gap-3">
-                <div>
+                <div class="min-w-0">
                     <span class="badge bg-warning-subtle text-dark border border-warning-subtle rounded-pill mb-2 px-3 py-1 fw-semibold">
                         <i class="fa-regular fa-clock me-1"></i>Deal Of The Day
                     </span>
                     <h3 class="h4 fw-bold text-dark mb-2">Penawaran Berakhir Dalam</h3>
-                    <div class="d-flex align-items-center gap-2 mb-3 tabular-nums">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-3 tabular-nums">
                         <div class="icl-countdown-box">
                             <span class="value" data-countdown-hours>12</span>
                             <span class="label">Jam</span>

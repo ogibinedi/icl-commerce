@@ -11,7 +11,7 @@
     <body class="d-flex flex-column min-vh-100-dvh @yield('body_class')">
         <div class="icl-announcement-bar py-2">
             <div class="icl-shell d-flex flex-wrap align-items-center justify-content-center justify-content-md-between gap-2">
-                <div class="d-flex align-items-center gap-2 text-center text-md-start">
+                <div class="d-flex flex-wrap align-items-center justify-content-center justify-content-md-start gap-2 text-center text-md-start">
                     <span class="badge rounded-pill bg-white text-primary fw-bold px-2 py-1" style="font-size: 0.7rem;">
                         <i class="fa-solid fa-leaf me-1" aria-hidden="true"></i>PROMO
                     </span>
@@ -28,17 +28,17 @@
         <header class="icl-header sticky-top">
             <div class="icl-shell py-2 py-lg-3">
                 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 gap-lg-3">
-                    <a href="{{ route('home') }}" class="text-decoration-none text-dark fw-bold fs-5 d-inline-flex align-items-center gap-2">
+                    <a href="{{ route('home') }}" class="text-decoration-none text-dark fw-bold fs-5 d-inline-flex align-items-center gap-2 min-w-0">
                         <span class="icl-brand-mark" aria-hidden="true">
                             <i class="fa-solid fa-bag-shopping"></i>
                         </span>
-                        <span class="d-flex flex-column lh-1">
-                            <span>{{ config('app.name', 'ICL Commerce') }}</span>
-                            <small class="text-secondary fw-normal" style="font-size: 0.68rem;">Belanja Mudah &amp; Terkurasi</small>
+                        <span class="d-flex flex-column lh-1 min-w-0">
+                            <span class="text-truncate">{{ config('app.name', 'ICL Commerce') }}</span>
+                            <small class="text-secondary fw-normal d-none d-sm-inline" style="font-size: 0.68rem;">Belanja Mudah &amp; Terkurasi</small>
                         </span>
                     </a>
 
-                    <form action="{{ route('catalog') }}" method="GET" class="flex-grow-1 order-3 order-lg-2 mx-lg-3" style="max-width: 720px;">
+                    <form action="{{ route('catalog') }}" method="GET" class="flex-grow-1 order-3 order-lg-2 mx-lg-3 w-100 w-lg-auto" style="max-width: 720px;">
                         <div class="input-group icl-search-group">
                             <select
                                 name="category"
@@ -66,7 +66,7 @@
                         </div>
                     </form>
 
-                    <nav class="d-flex align-items-center gap-2 order-2 order-lg-3" aria-label="Navigasi Akun dan Keranjang">
+                    <nav class="d-flex flex-wrap align-items-center justify-content-end gap-2 order-2 order-lg-3" aria-label="Navigasi Akun dan Keranjang">
                         <button
                             type="button"
                             class="icl-nav-icon-btn"
@@ -180,15 +180,15 @@
                             </div>
                         </div>
                         <div class="col-12 col-lg-6">
-                            <form class="icl-newsletter-form d-flex align-items-center gap-2" data-newsletter-form>
+                            <form class="icl-newsletter-form d-flex flex-wrap flex-sm-nowrap align-items-center gap-2" data-newsletter-form>
                                 <input
                                     type="email"
-                                    class="form-control"
+                                    class="form-control min-w-0 flex-grow-1"
                                     placeholder="Masukkan alamat email Anda..."
                                     aria-label="Alamat email newsletter"
                                     required
                                 >
-                                <button type="submit" class="btn btn-dark btn-sm py-2 text-nowrap">
+                                <button type="submit" class="btn btn-dark btn-sm py-2 text-nowrap flex-shrink-0 ms-auto">
                                     Berlangganan
                                 </button>
                             </form>
@@ -304,9 +304,9 @@
                 <div id="iclCartList" class="d-flex flex-column gap-2 flex-grow-1 overflow-auto"></div>
 
                 <div id="iclCartSummary" class="border-top pt-3 mt-3 d-none">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-3">
                         <span class="small text-secondary">Subtotal Belanja</span>
-                        <strong id="iclCartSubtotal" class="fs-5 text-primary tabular-nums">Rp 0</strong>
+                        <strong id="iclCartSubtotal" class="fs-5 text-primary tabular-nums ms-auto">Rp 0</strong>
                     </div>
                     <div class="d-grid gap-2">
                         <a href="{{ route('checkout.index') }}" class="btn btn-primary rounded-3 py-2 fw-semibold">
