@@ -2,6 +2,7 @@
 
 namespace App\Repositories\Contracts;
 
+use App\Enums\PaymentProvider;
 use App\Enums\PaymentStatus;
 use App\Models\Payment;
 use App\Models\PaymentEvent;
@@ -26,6 +27,22 @@ interface PaymentRepositoryContract
     public function paginateManualForStore(
         int $storeId,
         ?PaymentStatus $status = null,
+        int $perPage = 15,
+        ?bool $needsReview = null,
+    ): LengthAwarePaginator;
+
+    public function paginateForStore(
+        int $storeId,
+        ?PaymentStatus $status = null,
+        ?PaymentProvider $provider = null,
+        ?bool $needsReview = null,
+        int $perPage = 15,
+    ): LengthAwarePaginator;
+
+    public function paginateForAdmin(
+        ?PaymentStatus $status = null,
+        ?PaymentProvider $provider = null,
+        ?bool $needsReview = null,
         int $perPage = 15,
     ): LengthAwarePaginator;
 

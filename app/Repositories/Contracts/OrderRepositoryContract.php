@@ -27,6 +27,11 @@ interface OrderRepositoryContract
     /**
      * @return list<int>
      */
+    public function findTimedOutVerificationOrderIds(CarbonInterface $enteredCutoff, int $limit = 100): array;
+
+    /**
+     * @return list<int>
+     */
     public function findDeliveredShippedOrderIdsForAutoComplete(CarbonInterface $cutoff, int $limit = 100): array;
 
     public function paginateForUser(int $userId, ?OrderStatus $status = null, int $perPage = 15): LengthAwarePaginator;

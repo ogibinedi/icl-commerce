@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\Account\AddressController as AccountAddressController;
 use App\Http\Controllers\Api\V1\Admin\AttributeController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
+use App\Http\Controllers\Api\V1\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Api\V1\Admin\StoreController as AdminStoreController;
 use App\Http\Controllers\Api\V1\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
@@ -154,6 +155,8 @@ Route::prefix('admin')
         Route::patch('/users/{userId}', [AdminUserController::class, 'update'])
             ->whereNumber('userId')
             ->name('users.update');
+
+        Route::get('/payments', [AdminPaymentController::class, 'index'])->name('payments.index');
     });
 
 Route::prefix('stores/{store}/admin')
@@ -191,6 +194,8 @@ Route::prefix('stores/{store}/admin')
     ->name('stores.admin.')
     ->middleware(['auth:sanctum', 'active.user', 'store.context', 'store.member:owner,admin', 'throttle:api'])
     ->group(function (): void {
+        Route::get('/payments', [StoreAdminManualPaymentController::class, 'indexAll'])
+            ->name('payments.index');
         Route::get('/payments/manual', [StoreAdminManualPaymentController::class, 'index'])
             ->name('payments.manual.index');
         Route::get('/payments/{paymentId}/proof', [StoreAdminManualPaymentController::class, 'downloadProof'])

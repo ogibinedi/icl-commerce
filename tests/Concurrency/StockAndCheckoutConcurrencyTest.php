@@ -21,11 +21,13 @@ use App\Models\ProductAddonOption;
 use App\Models\ProductVariant;
 use App\Models\StockMovement;
 use App\Models\Store;
+use App\Models\User;
 use App\Services\CartService;
 use App\Services\CheckoutService;
 use App\Services\OrderLifecycleService;
 use App\Support\GuestToken;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\Process\Process;
 use Tests\TestCase;
 
@@ -589,6 +591,263 @@ class StockAndCheckoutConcurrencyTest extends TestCase
         );
     }
 
+    public function test_9_parallel_verification_sweeper_releases_stale_orders_once_and_preserves_fresh_ones(): void
+    {
+        Storage::fake('local');
+        [$store, $variant] = $this->createStoreAndVariant('SWEEP-9', 200000, 10);
+
+        [$staleOrder, $stalePayment] = $this->createAwaitingVerificationOrder(
+            variant: $variant,
+            qty: 3,
+            key: 'sweep-stale-chk-1',
+            enteredHoursAgo: 25,
+        );
+        [$freshOrder, $freshPayment] = $this->createAwaitingVerificationOrder(
+            variant: $variant,
+            qty: 2,
+            key: 'sweep-fresh-chk-2',
+            enteredHoursAgo: 2,
+        );
+
+        $this->assertSame(5, Inventory::query()->where('variant_id', $variant->id)->firstOrFail()->qty_reserved);
+
+        $asOf = now()->utc()->toIso8601ZuluString();
+        $startAt = microtime(true) + 0.5;
+        $results = $this->runWorkersInParallel([
+            ['action' => 'sweep_expired', 'as_of' => $asOf, 'start_at' => $startAt],
+            ['action' => 'sweep_expired', 'as_of' => $asOf, 'start_at' => $startAt],
+        ]);
+
+        $totalReleased = array_sum(array_map(static fn (array $r): int => (int) ($r['released'] ?? 0), $results));
+        $this->assertSame(1, $totalReleased, 'Exactly 1 stale awaiting_verification order is cancelled.');
+
+        $this->assertSame(OrderStatus::CANCELLED, $staleOrder->fresh()->status);
+        $this->assertSame(PaymentStatus::EXPIRED, $stalePayment->fresh()->status);
+        $this->assertSame(OrderStatus::AWAITING_VERIFICATION, $freshOrder->fresh()->status);
+        $this->assertSame(PaymentStatus::PENDING, $freshPayment->fresh()->status);
+
+        $inventory = Inventory::query()->where('variant_id', $variant->id)->firstOrFail();
+        $this->assertSame(2, $inventory->qty_reserved, 'Only the fresh order keeps its 2 reserved units.');
+        $this->assertSame(
+            1,
+            StockMovement::query()->where('order_id', $staleOrder->id)->where('reason', 'order_cancelled_release')->count(),
+        );
+    }
+
+    public function test_10_parallel_verification_sweeper_races_admin_approve_with_single_consistent_winner(): void
+    {
+        Storage::fake('local');
+        [$store, $variant] = $this->createStoreAndVariant('RACE-VER-10', 220000, 6);
+        $admin = User::factory()->create();
+
+        [$order, $payment] = $this->createAwaitingVerificationOrder(
+            variant: $variant,
+            qty: 2,
+            key: 'race-sweep-approve-001',
+            enteredHoursAgo: 25,
+        );
+
+        $asOf = now()->utc()->toIso8601ZuluString();
+        $startAt = microtime(true) + 0.5;
+        $results = $this->runWorkersInParallel([
+            ['action' => 'sweep_expired', 'as_of' => $asOf, 'start_at' => $startAt],
+            [
+                'action' => 'verify_manual_payment',
+                'store_id' => $store->id,
+                'payment_id' => $payment->id,
+                'decision' => 'approve',
+                'admin_id' => $admin->id,
+                'start_at' => $startAt,
+            ],
+        ]);
+
+        $this->assertCount(2, $results);
+
+        $finalOrder = $order->fresh();
+        $finalPayment = $payment->fresh();
+        $finalReserved = Inventory::query()->where('variant_id', $variant->id)->firstOrFail()->qty_reserved;
+
+        $approveWon = $finalOrder->status === OrderStatus::PAID
+            && $finalPayment->status === PaymentStatus::PAID
+            && $finalReserved === 2;
+
+        $sweeperWon = $finalOrder->status === OrderStatus::CANCELLED
+            && $finalPayment->status === PaymentStatus::EXPIRED
+            && $finalReserved === 0;
+
+        $this->assertTrue(
+            $approveWon xor $sweeperWon,
+            sprintf(
+                'State must match a single winner cleanly (order=%s, payment=%s, reserved=%d).',
+                $finalOrder->status->value,
+                $finalPayment->status->value,
+                $finalReserved,
+            ),
+        );
+    }
+
+    public function test_11_parallel_payment_paths_follow_canonical_locks_without_deadlocks(): void
+    {
+        [$store, $variant] = $this->createStoreAndVariant('LOCK-P4-11', 240000, 10);
+        $admin = User::factory()->create();
+
+        // Part A: verifyManualPayment (reject) vs uploadManualProof
+        [$orderA, $paymentA, $accessTokenA] = $this->createAwaitingVerificationOrder(
+            variant: $variant,
+            qty: 1,
+            key: 'lock-order-manual-001',
+            enteredHoursAgo: 1,
+        );
+
+        $startA = microtime(true) + 0.5;
+        $resultsA = $this->runWorkersInParallel([
+            [
+                'action' => 'verify_manual_payment',
+                'store_id' => $store->id,
+                'payment_id' => $paymentA->id,
+                'decision' => 'reject',
+                'admin_id' => $admin->id,
+                'note' => 'Resi buram.',
+                'start_at' => $startA,
+            ],
+            [
+                'action' => 'upload_manual_proof',
+                'checkout_code' => $orderA->checkout->code,
+                'guest_access_token' => $accessTokenA,
+                'start_at' => $startA,
+            ],
+        ]);
+
+        foreach ($resultsA as $res) {
+            if (($res['ok'] ?? false) === true && ! empty($res['proof_path'])) {
+                Storage::disk('local')->delete((string) $res['proof_path']);
+            }
+            if (($res['ok'] ?? false) === false) {
+                $this->assertNotSame(
+                    ApiErrorCode::INTERNAL_ERROR->value,
+                    $res['error_code'] ?? null,
+                    'No unhandled deadlock or 500 error allowed: '.($res['message'] ?? ''),
+                );
+            }
+        }
+        if (is_string($paymentA->proof_path) && $paymentA->proof_path !== '') {
+            Storage::disk('local')->delete($paymentA->proof_path);
+        }
+
+        // Part B: handleMidtransWebhook vs initiateMidtransPayment (force_retry = true)
+        $guestHash = GuestToken::hash(GuestToken::generate());
+        app(CartService::class)->addItem(null, $guestHash, $variant->id, 1);
+        $checkoutResult = app(CheckoutService::class)->checkout(
+            user: null,
+            guestTokenHash: $guestHash,
+            idempotencyKey: 'lock-order-midtrans-001',
+            payload: $this->deliveryPayload('Roni', 'roni@example.com'),
+        );
+        $checkoutB = $checkoutResult->checkout;
+        $externalOrderId = $checkoutB->code.'-M1-LOCK';
+        $paymentB = Payment::query()->create([
+            'checkout_id' => $checkoutB->id,
+            'external_order_id' => $externalOrderId,
+            'provider' => PaymentProvider::MIDTRANS,
+            'method' => 'snap',
+            'status' => PaymentStatus::PENDING,
+            'gross_amount' => $checkoutB->grand_total,
+            'snap_token' => 'snap-initial-lock',
+            'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/lock',
+        ]);
+
+        $serverKey = 'conc-lock-key';
+        $grossAmount = number_format((float) $checkoutB->grand_total, 2, '.', '');
+        $signature = hash('sha512', $externalOrderId.'200'.$grossAmount.$serverKey);
+
+        $startB = microtime(true) + 0.5;
+        $resultsB = $this->runWorkersInParallel([
+            [
+                'action' => 'midtrans_webhook',
+                'server_key' => $serverKey,
+                'payload' => [
+                    'order_id' => $externalOrderId,
+                    'status_code' => '200',
+                    'gross_amount' => $grossAmount,
+                    'signature_key' => $signature,
+                    'transaction_id' => 'txn-lock-001',
+                    'transaction_status' => 'settlement',
+                    'fraud_status' => 'accept',
+                    'payment_type' => 'qris',
+                ],
+                'start_at' => $startB,
+            ],
+            [
+                'action' => 'initiate_midtrans',
+                'checkout_code' => $checkoutB->code,
+                'guest_access_token' => (string) $checkoutResult->guestAccessToken,
+                'force_retry' => true,
+                'start_at' => $startB,
+            ],
+        ]);
+
+        foreach ($resultsB as $res) {
+            if (($res['ok'] ?? false) === false) {
+                $this->assertNotSame(
+                    ApiErrorCode::INTERNAL_ERROR->value,
+                    $res['error_code'] ?? null,
+                    'No unhandled deadlock or 500 error allowed: '.($res['message'] ?? ''),
+                );
+            }
+        }
+
+        // Webhook settlement always completes consistently; force_retry either created before settlement or saw PAID and threw 409.
+        $this->assertSame(PaymentStatus::PAID, $paymentB->fresh()->status);
+        $this->assertSame(OrderStatus::PAID, $checkoutB->orders->firstOrFail()->fresh()->status);
+    }
+
+    /**
+     * @return array{Order, Payment, string}
+     */
+    private function createAwaitingVerificationOrder(
+        ProductVariant $variant,
+        int $qty,
+        string $key,
+        int $enteredHoursAgo,
+    ): array {
+        $guestHash = GuestToken::hash(GuestToken::generate());
+        app(CartService::class)->addItem(null, $guestHash, $variant->id, $qty);
+        $checkoutResult = app(CheckoutService::class)->checkout(
+            user: null,
+            guestTokenHash: $guestHash,
+            idempotencyKey: $key,
+            payload: $this->deliveryPayload('Budi Verifikasi', 'budi@example.com'),
+        );
+
+        $checkout = $checkoutResult->checkout;
+        $order = $checkout->orders->firstOrFail();
+        $accessToken = (string) $checkoutResult->guestAccessToken;
+
+        $payment = Payment::query()->create([
+            'checkout_id' => $checkout->id,
+            'external_order_id' => $checkout->code.'-T1',
+            'provider' => PaymentProvider::MANUAL_TRANSFER,
+            'method' => 'bank_transfer',
+            'status' => PaymentStatus::PENDING,
+            'gross_amount' => $checkout->grand_total,
+            'proof_path' => 'payment-proofs/'.$checkout->code.'/conc-test-proof.png',
+        ]);
+
+        app(OrderLifecycleService::class)->transition(
+            orderId: $order->id,
+            targetStatus: OrderStatus::AWAITING_VERIFICATION,
+            actorType: 'guest',
+            note: 'Bukti transfer test konkurensi.',
+        );
+
+        OrderStatusHistory::query()
+            ->where('order_id', $order->id)
+            ->where('to_status', OrderStatus::AWAITING_VERIFICATION->value)
+            ->update(['created_at' => now()->subHours($enteredHoursAgo)]);
+
+        return [$order->fresh('checkout'), $payment->fresh(), $accessToken];
+    }
+
     /**
      * @return array{Store, Category}
      */
@@ -706,6 +965,7 @@ class StockAndCheckoutConcurrencyTest extends TestCase
             'CACHE_STORE' => 'array',
             'QUEUE_CONNECTION' => 'sync',
             'SESSION_DRIVER' => 'array',
+            'MAIL_MAILER' => 'array',
         ];
 
         /** @var list<Process> $processes */

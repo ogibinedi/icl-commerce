@@ -81,6 +81,27 @@ class EloquentOrderRepository implements OrderRepositoryContract
     /**
      * @return list<int>
      */
+    public function findTimedOutVerificationOrderIds(CarbonInterface $enteredCutoff, int $limit = 100): array
+    {
+        /** @var list<int> $ids */
+        $ids = Order::query()
+            ->where('status', OrderStatus::AWAITING_VERIFICATION->value)
+            ->whereRaw(
+                'COALESCE((SELECT MAX(osh.created_at) FROM order_status_histories osh WHERE osh.order_id = orders.id AND osh.to_status = ?), orders.updated_at) <= ?',
+                [OrderStatus::AWAITING_VERIFICATION->value, $enteredCutoff],
+            )
+            ->orderBy('id')
+            ->limit($limit)
+            ->pluck('id')
+            ->map(static fn (mixed $id): int => (int) $id)
+            ->all();
+
+        return $ids;
+    }
+
+    /**
+     * @return list<int>
+     */
     public function findDeliveredShippedOrderIdsForAutoComplete(CarbonInterface $cutoff, int $limit = 100): array
     {
         /** @var list<int> $ids */

@@ -57,18 +57,66 @@ class EloquentPaymentRepository implements PaymentRepositoryContract
         int $storeId,
         ?PaymentStatus $status = null,
         int $perPage = 15,
+        ?bool $needsReview = null,
+    ): LengthAwarePaginator {
+        return $this->paginateForStore(
+            storeId: $storeId,
+            status: $status,
+            provider: PaymentProvider::MANUAL_TRANSFER,
+            needsReview: $needsReview,
+            perPage: $perPage,
+        );
+    }
+
+    public function paginateForStore(
+        int $storeId,
+        ?PaymentStatus $status = null,
+        ?PaymentProvider $provider = null,
+        ?bool $needsReview = null,
+        int $perPage = 15,
     ): LengthAwarePaginator {
         return Payment::query()
-            ->where('provider', PaymentProvider::MANUAL_TRANSFER->value)
             ->whereHas('checkout.orders', static function ($query) use ($storeId): void {
                 $query->where('store_id', $storeId);
+            })
+            ->when($provider !== null, static function ($query) use ($provider): void {
+                $query->where('provider', $provider->value);
             })
             ->when($status !== null, static function ($query) use ($status): void {
                 $query->where('status', $status->value);
             })
+            ->when($needsReview !== null, static function ($query) use ($needsReview): void {
+                $query->where('needs_review', $needsReview);
+            })
             ->with([
                 'checkout.orders' => static function ($query) use ($storeId): void {
                     $query->where('store_id', $storeId)->orderBy('id');
+                },
+                'verifier:id,name,email',
+            ])
+            ->latest('id')
+            ->paginate($perPage);
+    }
+
+    public function paginateForAdmin(
+        ?PaymentStatus $status = null,
+        ?PaymentProvider $provider = null,
+        ?bool $needsReview = null,
+        int $perPage = 15,
+    ): LengthAwarePaginator {
+        return Payment::query()
+            ->when($provider !== null, static function ($query) use ($provider): void {
+                $query->where('provider', $provider->value);
+            })
+            ->when($status !== null, static function ($query) use ($status): void {
+                $query->where('status', $status->value);
+            })
+            ->when($needsReview !== null, static function ($query) use ($needsReview): void {
+                $query->where('needs_review', $needsReview);
+            })
+            ->with([
+                'checkout.orders' => static function ($query): void {
+                    $query->orderBy('id');
                 },
                 'verifier:id,name,email',
             ])

@@ -27,6 +27,10 @@ class StoreAndUserSeeder extends Seeder
             ],
         );
 
+        if (! app()->environment(['local', 'testing'])) {
+            return;
+        }
+
         $superAdmin = User::query()->updateOrCreate(
             ['email' => 'superadmin@icl-commerce.local'],
             [

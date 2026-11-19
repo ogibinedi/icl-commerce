@@ -85,12 +85,22 @@ class PaymentService
                 }
             }
 
-            // Supersede any older pending Midtrans attempts for this checkout.
-            Payment::query()
+            // Acquire canonical payment locks (checkouts -> orders id ASC -> payments id ASC) before mutating.
+            $lockedPayments = Payment::query()
                 ->where('checkout_id', $lockedCheckout->id)
-                ->where('provider', PaymentProvider::MIDTRANS->value)
-                ->where('status', PaymentStatus::PENDING->value)
-                ->update(['status' => PaymentStatus::EXPIRED->value]);
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($lockedPayments as $lockedPayment) {
+                if (
+                    $lockedPayment->provider === PaymentProvider::MIDTRANS
+                    && $lockedPayment->status === PaymentStatus::PENDING
+                ) {
+                    $lockedPayment->status = PaymentStatus::EXPIRED;
+                    $lockedPayment->save();
+                }
+            }
 
             return Payment::query()->create([
                 'checkout_id' => $lockedCheckout->id,
@@ -153,7 +163,15 @@ class PaymentService
             abort(403, 'Signature webhook Midtrans tidak valid.');
         }
 
+        // Unlocked pre-lookup to obtain checkout_id before locking in canonical order:
+        // checkouts -> orders (id ASC) -> payments (id ASC) -> inventories (variant_id ASC).
+        $lookupPayment = $this->payments->findByExternalOrderId($externalOrderId);
+        if ($lookupPayment === null) {
+            abort(404, 'Transaksi pembayaran tidak ditemukan.');
+        }
+
         return DB::transaction(function () use (
+            $lookupPayment,
             $externalOrderId,
             $grossAmount,
             $transactionId,
@@ -162,7 +180,25 @@ class PaymentService
             $paymentType,
             $payload
         ): array {
-            $payment = $this->payments->findByExternalOrderIdForUpdate($externalOrderId);
+            $lockedCheckout = Checkout::query()
+                ->whereKey($lookupPayment->checkout_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $lockedOrders = Order::query()
+                ->where('checkout_id', $lockedCheckout->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            $lockedPayments = Payment::query()
+                ->where('checkout_id', $lockedCheckout->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            /** @var ?Payment $payment */
+            $payment = $lockedPayments->firstWhere('id', $lookupPayment->id);
             if ($payment === null) {
                 abort(404, 'Transaksi pembayaran tidak ditemukan.');
             }
@@ -235,20 +271,21 @@ class PaymentService
                 || ($transactionStatus === 'capture' && ($fraudStatus === null || $fraudStatus === 'accept'));
 
             if ($isSettled) {
-                $orders = Order::query()
-                    ->where('checkout_id', $payment->checkout_id)
-                    ->orderBy('id')
-                    ->lockForUpdate()
-                    ->get();
-
-                $hasClosedOrder = $orders->contains(
+                $closedOrders = $lockedOrders->filter(
                     static fn (Order $o): bool => in_array($o->status, [OrderStatus::EXPIRED, OrderStatus::CANCELLED], true),
                 );
+                $openOrders = $lockedOrders->filter(
+                    static fn (Order $o): bool => in_array($o->status, [OrderStatus::PENDING, OrderStatus::AWAITING_VERIFICATION], true),
+                );
 
-                if ($hasClosedOrder) {
+                if ($closedOrders->isNotEmpty()) {
                     $lateSettlement = true;
                     $existingPayload['late_settlement_after_order_closed'] = true;
                     $payment->status = PaymentStatus::PAID;
+                    $payment->needs_review = true;
+                    $payment->review_reason = $openOrders->isNotEmpty()
+                        ? 'Sebagian pesanan telah kedaluwarsa/dibatalkan saat pembayaran dikonfirmasi (memerlukan refund parsial manual).'
+                        : 'Pembayaran diterima setelah pesanan kedaluwarsa atau dibatalkan.';
                     $payment->verified_at = $payment->verified_at ?? now();
                     $payment->payload = $existingPayload;
                     $payment->save();
@@ -258,7 +295,20 @@ class PaymentService
                         'checkout_id' => $payment->checkout_id,
                         'external_order_id' => $externalOrderId,
                         'transaction_id' => $transactionId,
+                        'open_order_ids' => $openOrders->pluck('id')->all(),
+                        'closed_order_ids' => $closedOrders->pluck('id')->all(),
                     ]);
+
+                    foreach ($openOrders as $openOrder) {
+                        $paidOrder = $this->orderLifecycle->transition(
+                            orderId: $openOrder->id,
+                            targetStatus: OrderStatus::PAID,
+                            actorType: 'payment_webhook',
+                            actorId: null,
+                            note: "Pembayaran Midtrans terkonfirmasi parsial ({$transactionId}).",
+                        );
+                        $this->notifications->notifyOrderPaid($paidOrder);
+                    }
 
                     return [
                         'payment' => $payment->refresh(),
@@ -272,17 +322,15 @@ class PaymentService
                 $payment->payload = $existingPayload;
                 $payment->save();
 
-                foreach ($orders as $order) {
-                    if (in_array($order->status, [OrderStatus::PENDING, OrderStatus::AWAITING_VERIFICATION], true)) {
-                        $paidOrder = $this->orderLifecycle->transition(
-                            orderId: $order->id,
-                            targetStatus: OrderStatus::PAID,
-                            actorType: 'payment_webhook',
-                            actorId: null,
-                            note: "Pembayaran Midtrans terkonfirmasi ({$transactionId}).",
-                        );
-                        $this->notifications->notifyOrderPaid($paidOrder);
-                    }
+                foreach ($openOrders as $order) {
+                    $paidOrder = $this->orderLifecycle->transition(
+                        orderId: $order->id,
+                        targetStatus: OrderStatus::PAID,
+                        actorType: 'payment_webhook',
+                        actorId: null,
+                        note: "Pembayaran Midtrans terkonfirmasi ({$transactionId}).",
+                    );
+                    $this->notifications->notifyOrderPaid($paidOrder);
                 }
             } elseif (in_array($transactionStatus, ['deny', 'cancel'], true)) {
                 if ($payment->status === PaymentStatus::PENDING) {
@@ -297,16 +345,11 @@ class PaymentService
                 $payment->payload = $existingPayload;
                 $payment->save();
 
-                $checkout = Checkout::query()->find($payment->checkout_id);
-                if ($checkout !== null && $checkout->expires_at !== null && $checkout->expires_at->isPast()) {
-                    $pendingOrderIds = Order::query()
-                        ->where('checkout_id', $checkout->id)
-                        ->where('status', OrderStatus::PENDING->value)
-                        ->orderBy('id')
-                        ->pluck('id');
-
-                    foreach ($pendingOrderIds as $orderId) {
-                        $this->orderLifecycle->expireIfStillPending((int) $orderId);
+                if ($lockedCheckout->expires_at !== null && $lockedCheckout->expires_at->isPast()) {
+                    foreach ($lockedOrders as $lockedOrder) {
+                        if ($lockedOrder->status === OrderStatus::PENDING) {
+                            $this->orderLifecycle->expireIfStillPending($lockedOrder->id);
+                        }
                     }
                 }
             } elseif (in_array($transactionStatus, ['refund', 'partial_refund'], true)) {
@@ -314,13 +357,7 @@ class PaymentService
                 $payment->payload = $existingPayload;
                 $payment->save();
 
-                $refundableOrders = Order::query()
-                    ->where('checkout_id', $payment->checkout_id)
-                    ->orderBy('id')
-                    ->lockForUpdate()
-                    ->get();
-
-                foreach ($refundableOrders as $order) {
+                foreach ($lockedOrders as $order) {
                     if (in_array($order->status, [OrderStatus::PAID, OrderStatus::PACKED], true)) {
                         $this->orderLifecycle->transition(
                             orderId: $order->id,
@@ -368,13 +405,18 @@ class PaymentService
 
         $payment = DB::transaction(function () use ($checkout, $bankCode): Payment {
             $lockedCheckout = Checkout::query()->whereKey($checkout->id)->lockForUpdate()->firstOrFail();
+            Order::query()->where('checkout_id', $lockedCheckout->id)->orderBy('id')->lockForUpdate()->get();
 
-            $existing = Payment::query()
+            $lockedPayments = Payment::query()
                 ->where('checkout_id', $lockedCheckout->id)
-                ->where('provider', PaymentProvider::MANUAL_TRANSFER->value)
-                ->where('status', PaymentStatus::PENDING->value)
-                ->latest('id')
-                ->first();
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            $existing = $lockedPayments->reverse()->first(
+                static fn (Payment $p): bool => $p->provider === PaymentProvider::MANUAL_TRANSFER
+                    && $p->status === PaymentStatus::PENDING,
+            );
 
             if ($existing !== null) {
                 if ($bankCode !== null && $bankCode !== '') {
@@ -473,10 +515,6 @@ class PaymentService
 
                 $allPending = $orders->every(static fn (Order $o): bool => $o->status === OrderStatus::PENDING);
                 if ($allPending && $lockedCheckout->expires_at !== null && $lockedCheckout->expires_at->isPast()) {
-                    foreach ($orders as $order) {
-                        $this->orderLifecycle->expireIfStillPending($order->id);
-                    }
-
                     throw new InvalidStateTransitionException(OrderStatus::PENDING, OrderStatus::AWAITING_VERIFICATION);
                 }
 
@@ -486,13 +524,17 @@ class PaymentService
                     }
                 }
 
-                $payment = Payment::query()
+                $lockedPayments = Payment::query()
                     ->where('checkout_id', $lockedCheckout->id)
-                    ->where('provider', PaymentProvider::MANUAL_TRANSFER->value)
-                    ->where('status', PaymentStatus::PENDING->value)
-                    ->latest('id')
+                    ->orderBy('id')
                     ->lockForUpdate()
-                    ->first();
+                    ->get();
+
+                /** @var ?Payment $payment */
+                $payment = $lockedPayments->reverse()->first(
+                    static fn (Payment $p): bool => $p->provider === PaymentProvider::MANUAL_TRANSFER
+                        && $p->status === PaymentStatus::PENDING,
+                );
 
                 if ($payment === null) {
                     $attempt = $this->payments->countByCheckoutId($lockedCheckout->id) + 1;
@@ -556,8 +598,39 @@ class PaymentService
         int $storeId,
         ?PaymentStatus $status = null,
         int $perPage = 15,
+        ?bool $needsReview = null,
     ): LengthAwarePaginator {
-        return $this->payments->paginateManualForStore($storeId, $status, min(max($perPage, 1), 50));
+        return $this->payments->paginateManualForStore($storeId, $status, min(max($perPage, 1), 50), $needsReview);
+    }
+
+    public function listStorePayments(
+        int $storeId,
+        ?PaymentStatus $status = null,
+        ?PaymentProvider $provider = null,
+        ?bool $needsReview = null,
+        int $perPage = 15,
+    ): LengthAwarePaginator {
+        return $this->payments->paginateForStore(
+            storeId: $storeId,
+            status: $status,
+            provider: $provider,
+            needsReview: $needsReview,
+            perPage: min(max($perPage, 1), 50),
+        );
+    }
+
+    public function listAdminPayments(
+        ?PaymentStatus $status = null,
+        ?PaymentProvider $provider = null,
+        ?bool $needsReview = null,
+        int $perPage = 15,
+    ): LengthAwarePaginator {
+        return $this->payments->paginateForAdmin(
+            status: $status,
+            provider: $provider,
+            needsReview: $needsReview,
+            perPage: min(max($perPage, 1), 50),
+        );
     }
 
     /**
@@ -596,8 +669,27 @@ class PaymentService
             abort(404, 'Pembayaran transfer manual tidak ditemukan di toko ini.');
         }
 
-        return DB::transaction(function () use ($paymentId, $decision, $admin, $note): Payment {
-            $payment = $this->payments->findByIdForUpdate($paymentId);
+        // Follow canonical locking order: checkouts -> orders (id ASC) -> payments (id ASC) -> inventories.
+        return DB::transaction(function () use ($scopedPayment, $paymentId, $decision, $admin, $note): Payment {
+            $lockedCheckout = Checkout::query()
+                ->whereKey($scopedPayment->checkout_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $orders = Order::query()
+                ->where('checkout_id', $lockedCheckout->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            $lockedPayments = Payment::query()
+                ->where('checkout_id', $lockedCheckout->id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            /** @var ?Payment $payment */
+            $payment = $lockedPayments->firstWhere('id', $paymentId);
             if ($payment === null || $payment->provider !== PaymentProvider::MANUAL_TRANSFER) {
                 abort(404, 'Pembayaran transfer manual tidak ditemukan.');
             }
@@ -614,12 +706,6 @@ class PaymentService
                     'payment' => ['Pembeli belum mengunggah bukti transfer.'],
                 ]);
             }
-
-            $orders = Order::query()
-                ->where('checkout_id', $payment->checkout_id)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
 
             $existingPayload = is_array($payment->payload) ? $payment->payload : [];
             $existingPayload['verification'] = [
@@ -658,9 +744,8 @@ class PaymentService
                 $payment->save();
 
                 $refreshedExpiresAt = now()->addMinutes(max(1, (int) config('commerce.checkout.ttl_minutes', 60)));
-                Checkout::query()
-                    ->whereKey($payment->checkout_id)
-                    ->update(['expires_at' => $refreshedExpiresAt]);
+                $lockedCheckout->expires_at = $refreshedExpiresAt;
+                $lockedCheckout->save();
 
                 foreach ($orders as $order) {
                     if ($order->status === OrderStatus::AWAITING_VERIFICATION) {

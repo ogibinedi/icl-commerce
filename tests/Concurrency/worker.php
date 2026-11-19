@@ -7,9 +7,12 @@ use App\Exceptions\DomainException;
 use App\Jobs\ReleaseExpiredReservationsJob;
 use App\Models\User;
 use App\Services\CheckoutService;
+use App\Services\Contracts\PaymentGatewayInterface;
 use App\Services\OrderLifecycleService;
 use App\Services\PaymentService;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -106,6 +109,118 @@ try {
             'ok' => true,
             'payment_status' => $result['payment']->status->value,
             'duplicate' => $result['duplicate'],
+        ], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    if ($action === 'sweep_expired') {
+        $asOf = isset($job['as_of']) ? CarbonImmutable::parse((string) $job['as_of']) : now();
+        /** @var OrderLifecycleService $lifecycle */
+        $lifecycle = $app->make(OrderLifecycleService::class);
+        $released = $lifecycle->releaseExpiredOrders($asOf, 100);
+
+        echo json_encode([
+            'ok' => true,
+            'released' => $released,
+        ], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    if ($action === 'verify_manual_payment') {
+        $admin = User::query()->findOrFail((int) $job['admin_id']);
+        /** @var PaymentService $paymentService */
+        $paymentService = $app->make(PaymentService::class);
+        $payment = $paymentService->verifyManualPayment(
+            storeId: (int) $job['store_id'],
+            paymentId: (int) $job['payment_id'],
+            decision: (string) $job['decision'],
+            admin: $admin,
+            note: isset($job['note']) ? (string) $job['note'] : null,
+        );
+
+        echo json_encode([
+            'ok' => true,
+            'payment_status' => $payment->status->value,
+        ], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    if ($action === 'upload_manual_proof') {
+        $tempPath = sys_get_temp_dir().'/proof-conc-'.bin2hex(random_bytes(6)).'.png';
+        $img = imagecreatetruecolor(120, 120);
+        if ($img !== false) {
+            imagepng($img, $tempPath);
+            imagedestroy($img);
+        }
+
+        try {
+            $uploaded = new UploadedFile($tempPath, 'proof.png', 'image/png', null, true);
+            $user = isset($job['user_id']) && $job['user_id'] !== null
+                ? User::query()->findOrFail((int) $job['user_id'])
+                : null;
+
+            /** @var PaymentService $paymentService */
+            $paymentService = $app->make(PaymentService::class);
+            $result = $paymentService->uploadManualProof(
+                checkoutCode: (string) $job['checkout_code'],
+                user: $user,
+                guestTokenHash: isset($job['guest_token_hash']) ? (string) $job['guest_token_hash'] : null,
+                rawGuestAccessToken: isset($job['guest_access_token']) ? (string) $job['guest_access_token'] : null,
+                proofFile: $uploaded,
+                metadata: ['bank_name' => 'BCA', 'sender_name' => 'Worker Test'],
+            );
+
+            echo json_encode([
+                'ok' => true,
+                'payment_id' => $result['payment']->id,
+                'proof_path' => $result['payment']->proof_path,
+            ], JSON_THROW_ON_ERROR);
+        } finally {
+            @unlink($tempPath);
+        }
+        exit(0);
+    }
+
+    if ($action === 'initiate_midtrans') {
+        if (isset($job['server_key'])) {
+            config(['services.midtrans.server_key' => (string) $job['server_key']]);
+        }
+
+        $app->instance(PaymentGatewayInterface::class, new class implements PaymentGatewayInterface
+        {
+            public function createSnapTransaction(array $transactionPayload): array
+            {
+                return [
+                    'snap_token' => 'snap-conc-retry-token',
+                    'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/conc-retry',
+                    'raw_response' => ['token' => 'snap-conc-retry-token'],
+                ];
+            }
+
+            public function verifyWebhookSignature(string $externalOrderId, string $statusCode, string $grossAmount, string $signatureKey): bool
+            {
+                return true;
+            }
+        });
+
+        $user = isset($job['user_id']) && $job['user_id'] !== null
+            ? User::query()->findOrFail((int) $job['user_id'])
+            : null;
+
+        /** @var PaymentService $paymentService */
+        $paymentService = $app->make(PaymentService::class);
+        $payment = $paymentService->initiateMidtransPayment(
+            checkoutCode: (string) $job['checkout_code'],
+            user: $user,
+            guestTokenHash: isset($job['guest_token_hash']) ? (string) $job['guest_token_hash'] : null,
+            rawGuestAccessToken: isset($job['guest_access_token']) ? (string) $job['guest_access_token'] : null,
+            forceRetry: (bool) ($job['force_retry'] ?? true),
+        );
+
+        echo json_encode([
+            'ok' => true,
+            'payment_id' => $payment->id,
+            'payment_status' => $payment->status->value,
         ], JSON_THROW_ON_ERROR);
         exit(0);
     }

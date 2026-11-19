@@ -8,6 +8,7 @@ use App\Enums\StoreStatus;
 use App\Exceptions\IdempotencyConflictException;
 use App\Exceptions\InsufficientStockException;
 use App\Exceptions\InvalidStateTransitionException;
+use App\Exceptions\ShippingQuoteChangedException;
 use App\Models\Address;
 use App\Models\Cart;
 use App\Models\CartItem;
@@ -168,18 +169,15 @@ class CheckoutService
                         }
 
                         $weightGrams = max(1, $storePlan['total_weight_grams']);
-                        $cachedQuote = $preResolvedQuotes[$storeId] ?? null;
+                        $quote = $preResolvedQuotes[$storeId] ?? null;
 
-                        if ($cachedQuote !== null && $cachedQuote['weight_grams'] === $weightGrams) {
-                            $quote = $cachedQuote;
-                        } else {
-                            $selection = $shippingSelections[$storeId];
-                            $quote = $this->shippingService->resolveStoreQuoteForOrder(
-                                store: $storePlan['store'],
-                                destinationCode: $destinationCode,
-                                weightGrams: $weightGrams,
-                                courier: $selection['courier'],
-                                service: $selection['service'],
+                        if ($quote === null || $quote['weight_grams'] !== $weightGrams) {
+                            throw new ShippingQuoteChangedException(
+                                details: [
+                                    'store_id' => $storeId,
+                                    'expected_weight_grams' => $quote['weight_grams'] ?? null,
+                                    'actual_weight_grams' => $weightGrams,
+                                ],
                             );
                         }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\StoreAdmin;
 
+use App\Enums\PaymentProvider;
 use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\StoreAdmin\VerifyManualPaymentRequest;
@@ -27,9 +28,33 @@ class ManualPaymentController extends Controller
         $status = is_string($rawStatus) && $rawStatus !== ''
             ? PaymentStatus::tryFrom(strtolower(trim($rawStatus)))
             : null;
+        $needsReview = $request->has('needs_review')
+            ? $request->boolean('needs_review')
+            : null;
         $perPage = (int) $request->integer('per_page', 15);
 
-        $payments = $this->paymentService->listStoreManualPayments($store->id, $status, $perPage);
+        $payments = $this->paymentService->listStoreManualPayments($store->id, $status, $perPage, $needsReview);
+
+        return ApiResponse::paginated(PaymentResource::collection($payments));
+    }
+
+    public function indexAll(Request $request): JsonResponse
+    {
+        $store = StoreContext::fromRequest($request);
+        $rawStatus = $request->query('status');
+        $status = is_string($rawStatus) && $rawStatus !== ''
+            ? PaymentStatus::tryFrom(strtolower(trim($rawStatus)))
+            : null;
+        $rawProvider = $request->query('provider');
+        $provider = is_string($rawProvider) && $rawProvider !== ''
+            ? PaymentProvider::tryFrom(strtolower(trim($rawProvider)))
+            : null;
+        $needsReview = $request->has('needs_review')
+            ? $request->boolean('needs_review')
+            : null;
+        $perPage = (int) $request->integer('per_page', 15);
+
+        $payments = $this->paymentService->listStorePayments($store->id, $status, $provider, $needsReview, $perPage);
 
         return ApiResponse::paginated(PaymentResource::collection($payments));
     }

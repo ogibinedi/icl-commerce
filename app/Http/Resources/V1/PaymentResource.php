@@ -29,6 +29,8 @@ class PaymentResource extends JsonResource
             'method' => $this->method,
             'status' => $this->status->value,
             'status_label' => $this->status->label(),
+            'needs_review' => (bool) ($this->needs_review ?? false),
+            'review_reason' => $this->review_reason,
             'currency' => config('commerce.currency', 'IDR'),
             'gross_amount' => $this->gross_amount,
             'snap_token' => $this->snap_token,

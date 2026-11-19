@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Enums\OrderStatus;
+use App\Enums\PaymentProvider;
 use App\Enums\PaymentStatus;
 use App\Exceptions\InvalidStateTransitionException;
+use App\Models\Checkout;
 use App\Models\Order;
 use App\Models\OrderStatusHistory;
 use App\Models\Payment;
@@ -33,8 +35,21 @@ class OrderLifecycleService
         ?int $actorId = null,
         ?string $note = null,
     ): Order {
-        $order = DB::transaction(function () use ($orderId, $targetStatus, $actorType, $actorId, $note): Order {
-            $order = $this->orders->findByIdForUpdate($orderId);
+        $lookup = Order::query()->select(['id', 'checkout_id'])->find($orderId);
+        if ($lookup === null) {
+            abort(404, 'Pesanan tidak ditemukan.');
+        }
+
+        $order = DB::transaction(function () use ($lookup, $orderId, $targetStatus, $actorType, $actorId, $note): Order {
+            Checkout::query()->whereKey($lookup->checkout_id)->lockForUpdate()->first();
+            $lockedOrders = Order::query()
+                ->where('checkout_id', $lookup->checkout_id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            /** @var ?Order $order */
+            $order = $lockedOrders->firstWhere('id', $orderId);
             if ($order === null) {
                 abort(404, 'Pesanan tidak ditemukan.');
             }
@@ -58,11 +73,30 @@ class OrderLifecycleService
         string $reason,
         bool $restockShippedItems = false,
     ): Order {
-        $refundedOrder = DB::transaction(function () use ($orderId, $adminId, $reason, $restockShippedItems): Order {
-            $lockedOrder = $this->orders->findByIdForUpdate($orderId);
+        $lookup = Order::query()->select(['id', 'checkout_id'])->find($orderId);
+        if ($lookup === null) {
+            abort(404, 'Pesanan tidak ditemukan.');
+        }
+
+        $refundedOrder = DB::transaction(function () use ($lookup, $orderId, $adminId, $reason, $restockShippedItems): Order {
+            Checkout::query()->whereKey($lookup->checkout_id)->lockForUpdate()->first();
+            $lockedOrders = Order::query()
+                ->where('checkout_id', $lookup->checkout_id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            /** @var ?Order $lockedOrder */
+            $lockedOrder = $lockedOrders->firstWhere('id', $orderId);
             if ($lockedOrder === null) {
                 abort(404, 'Pesanan tidak ditemukan.');
             }
+
+            $lockedPayments = Payment::query()
+                ->where('checkout_id', $lookup->checkout_id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
 
             $previousStatus = $lockedOrder->status;
             $lockedOrder->load(['items.addons']);
@@ -96,17 +130,17 @@ class OrderLifecycleService
                 }
             }
 
-            $hasNonRefundedSibling = Order::query()
-                ->where('checkout_id', $updated->checkout_id)
-                ->where('status', '!=', OrderStatus::REFUNDED->value)
-                ->lockForUpdate()
-                ->exists();
+            $hasNonRefundedSibling = $lockedOrders->contains(
+                static fn (Order $o): bool => $o->status !== OrderStatus::REFUNDED,
+            );
 
             if (! $hasNonRefundedSibling) {
-                Payment::query()
-                    ->where('checkout_id', $updated->checkout_id)
-                    ->where('status', PaymentStatus::PAID->value)
-                    ->update(['status' => PaymentStatus::REFUNDED->value]);
+                foreach ($lockedPayments as $lockedPayment) {
+                    if ($lockedPayment->status === PaymentStatus::PAID) {
+                        $lockedPayment->status = PaymentStatus::REFUNDED;
+                        $lockedPayment->save();
+                    }
+                }
             }
 
             return $updated;
@@ -122,14 +156,22 @@ class OrderLifecycleService
     public function expireIfStillPending(int $orderId, ?CarbonInterface $asOf = null): bool
     {
         $cutoff = $asOf ?? now();
+        $lookup = Order::query()->select(['id', 'checkout_id', 'status'])->find($orderId);
+        if ($lookup === null || $lookup->status !== OrderStatus::PENDING) {
+            return false;
+        }
 
-        return DB::transaction(function () use ($orderId, $cutoff): bool {
-            $order = $this->orders->findByIdForUpdate($orderId);
-            if ($order === null) {
-                return false;
-            }
+        return DB::transaction(function () use ($lookup, $orderId, $cutoff): bool {
+            Checkout::query()->whereKey($lookup->checkout_id)->lockForUpdate()->first();
+            $lockedOrders = Order::query()
+                ->where('checkout_id', $lookup->checkout_id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
 
-            if ($order->status !== OrderStatus::PENDING) {
+            /** @var ?Order $order */
+            $order = $lockedOrders->firstWhere('id', $orderId);
+            if ($order === null || $order->status !== OrderStatus::PENDING) {
                 return false;
             }
 
@@ -152,11 +194,95 @@ class OrderLifecycleService
     }
 
     /**
-     * Sweep and expire due PENDING orders in bounded batches.
+     * Cancel an AWAITING_VERIFICATION order that exceeded manual_proof_grace_hours since entering verification,
+     * releasing its reserved stock and expiring dangling manual transfer payments.
+     */
+    public function cancelTimedOutVerificationOrder(int $orderId, ?CarbonInterface $asOf = null): bool
+    {
+        $now = $asOf ?? now();
+        $graceHours = max(1, (int) config('commerce.checkout.manual_proof_grace_hours', 24));
+        $enteredCutoff = $now->copy()->subHours($graceHours);
+
+        $lookup = Order::query()->select(['id', 'checkout_id', 'status'])->find($orderId);
+        if ($lookup === null || $lookup->status !== OrderStatus::AWAITING_VERIFICATION) {
+            return false;
+        }
+
+        return DB::transaction(function () use ($lookup, $orderId, $enteredCutoff): bool {
+            Checkout::query()->whereKey($lookup->checkout_id)->lockForUpdate()->first();
+            $lockedOrders = Order::query()
+                ->where('checkout_id', $lookup->checkout_id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            /** @var ?Order $order */
+            $order = $lockedOrders->firstWhere('id', $orderId);
+            if ($order === null || $order->status !== OrderStatus::AWAITING_VERIFICATION) {
+                return false;
+            }
+
+            $latestVerificationHistory = OrderStatusHistory::query()
+                ->where('order_id', $order->id)
+                ->where('to_status', OrderStatus::AWAITING_VERIFICATION->value)
+                ->latest('id')
+                ->first();
+
+            $enteredAt = $latestVerificationHistory?->created_at ?? $order->updated_at;
+            if ($enteredAt === null || $enteredAt->gt($enteredCutoff)) {
+                return false;
+            }
+
+            $lockedPayments = Payment::query()
+                ->where('checkout_id', $lookup->checkout_id)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            $order->load(['items.addons']);
+
+            $this->applyLockedTransition(
+                $order,
+                OrderStatus::CANCELLED,
+                'system',
+                null,
+                'Pesanan dibatalkan otomatis karena verifikasi transfer manual melewati batas waktu.',
+            );
+
+            $hasOpenOrderForVerification = $lockedOrders->contains(
+                static fn (Order $o): bool => in_array($o->status, [
+                    OrderStatus::PENDING,
+                    OrderStatus::AWAITING_VERIFICATION,
+                ], true),
+            );
+
+            if (! $hasOpenOrderForVerification) {
+                foreach ($lockedPayments as $lockedPayment) {
+                    if (
+                        $lockedPayment->provider === PaymentProvider::MANUAL_TRANSFER
+                        && $lockedPayment->status === PaymentStatus::PENDING
+                    ) {
+                        $payload = is_array($lockedPayment->payload) ? $lockedPayment->payload : [];
+                        $payload['expired_reason'] = 'manual_verification_grace_timeout';
+                        $lockedPayment->status = PaymentStatus::EXPIRED;
+                        $lockedPayment->payload = $payload;
+                        $lockedPayment->save();
+                    }
+                }
+            }
+
+            return true;
+        }, 3);
+    }
+
+    /**
+     * Sweep and release due PENDING orders and timed-out AWAITING_VERIFICATION orders in bounded batches.
      */
     public function releaseExpiredOrders(?CarbonInterface $asOf = null, int $batchSize = 100): int
     {
         $cutoff = $asOf ?? now();
+        $graceHours = max(1, (int) config('commerce.checkout.manual_proof_grace_hours', 24));
+        $enteredCutoff = $cutoff->copy()->subHours($graceHours);
         $releasedCount = 0;
 
         while (true) {
@@ -174,6 +300,25 @@ class OrderLifecycleService
             }
 
             if ($processedInBatch === 0 || count($expiredIds) < $batchSize) {
+                break;
+            }
+        }
+
+        while (true) {
+            $timedOutIds = $this->orders->findTimedOutVerificationOrderIds($enteredCutoff, $batchSize);
+            if ($timedOutIds === []) {
+                break;
+            }
+
+            $processedInBatch = 0;
+            foreach ($timedOutIds as $orderId) {
+                if ($this->cancelTimedOutVerificationOrder($orderId, $cutoff)) {
+                    $releasedCount++;
+                    $processedInBatch++;
+                }
+            }
+
+            if ($processedInBatch === 0 || count($timedOutIds) < $batchSize) {
                 break;
             }
         }

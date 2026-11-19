@@ -19,6 +19,8 @@ class Payment extends Model
         'provider',
         'method',
         'status',
+        'needs_review',
+        'review_reason',
         'gross_amount',
         'snap_token',
         'redirect_url',
@@ -36,6 +38,7 @@ class Payment extends Model
         return [
             'provider' => PaymentProvider::class,
             'status' => PaymentStatus::class,
+            'needs_review' => 'boolean',
             'gross_amount' => 'integer',
             'verified_at' => 'datetime',
             'payload' => 'array',
