@@ -86,7 +86,7 @@ class CartItemResource extends JsonResource
                 'supports_pickup' => (bool) $store->supports_pickup,
             ] : null,
             'attributes' => $variant?->attributes_snapshot ?? [],
-            'thumbnail_url' => $thumbPath !== null ? MediaUrl::publicPath($thumbPath) : null,
+            'thumbnail_url' => MediaUrl::publicDisk($thumbPath),
             'qty' => $this->qty,
             'note' => $this->note,
             'unit_price' => $basePrice,

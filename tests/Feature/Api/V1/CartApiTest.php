@@ -8,6 +8,7 @@ use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\ProductAddonGroup;
 use App\Models\ProductAddonOption;
+use App\Models\ProductImage;
 use App\Models\ProductVariant;
 use App\Models\Store;
 use App\Models\User;
@@ -98,6 +99,15 @@ class CartApiTest extends TestCase
             'qty_reserved' => 0,
         ]);
 
+        ProductImage::query()->create([
+            'product_id' => $barebone->id,
+            'variant_id' => $bareboneVariant->id,
+            'path_original' => 'products/barebone-original.webp',
+            'path_medium' => 'products/barebone-medium.webp',
+            'path_thumb' => 'products/barebone-thumb.webp',
+            'sort_order' => 0,
+        ]);
+
         $ramGroup = ProductAddonGroup::query()->create([
             'product_id' => $barebone->id,
             'name' => 'Pilih RAM',
@@ -171,6 +181,8 @@ class CartApiTest extends TestCase
             ->assertJsonPath('data.items.0.addons.0.linked_sku', 'RAM-16-CABUTAN')
             ->assertJsonMissingPath('data.items.0.qty_on_hand')
             ->assertJsonMissingPath('data.items.0.qty_reserved');
+
+        $this->assertStringContainsString('/storage/products/barebone-thumb.webp', (string) $first->json('data.items.0.thumbnail_url'));
 
         $firstItemId = (int) $first->json('data.items.0.id');
 
