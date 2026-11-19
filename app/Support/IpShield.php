@@ -125,12 +125,20 @@ class IpShield
         $banMinutes = max(1, (int) config('commerce.security.ip_shield.ban_minutes', 15));
 
         $strikeKey = $this->strikeCacheKey($normalized);
-        $current = Cache::get($strikeKey, 0);
-        $nextCount = (is_int($current) ? $current : (int) $current) + max(1, $weight);
+        $delta = max(1, $weight);
+        $expiresAt = now()->addSeconds($windowSeconds);
 
-        Cache::put($strikeKey, $nextCount, now()->addSeconds($windowSeconds));
+        $added = Cache::add($strikeKey, 0, $expiresAt);
+        $nextCount = Cache::increment($strikeKey, $delta);
+        if ($nextCount === false) {
+            Cache::put($strikeKey, $delta, $expiresAt);
+            $nextCount = $delta;
+        } elseif (! $added && (int) $nextCount === $delta) {
+            // Ensure TTL stays bounded if key expired between add() and increment().
+            Cache::put($strikeKey, (int) $nextCount, $expiresAt);
+        }
 
-        if ($nextCount >= $threshold) {
+        if ((int) $nextCount >= $threshold) {
             $this->ban($normalized, $banMinutes, $reason);
             Cache::forget($strikeKey);
 

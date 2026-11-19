@@ -7,8 +7,6 @@ final class StorefrontShowcase
     /**
      * Curated hero slides for the storefront landing carousel.
      *
-     * TODO: Replace static slides with a managed Banners/Campaigns module in future phases.
-     *
      * @return list<array{
      *     eyebrow: string,
      *     title_prefix: string,
@@ -22,41 +20,38 @@ final class StorefrontShowcase
      *     secondary_cta_label: string,
      *     secondary_cta_href: string,
      *     theme: string,
-     *     promo_code: string,
      * }>
      */
     public static function heroSlides(): array
     {
         return [
             [
-                'eyebrow' => 'KOLEKSI PILIHAN 2026',
+                'eyebrow' => 'KOLEKSI TERKURASI',
                 'title_prefix' => 'Tingkatkan Gaya',
                 'title_highlight' => 'Keseharian Anda',
-                'subtitle' => 'Temukan kurasi fashion harian, laptop kerja, dan komponen PC terverifikasi dari toko tepercaya dengan harga transparan.',
-                'badge_top' => 'HEMAT HINGGA',
-                'badge_value' => '50%',
-                'badge_bottom' => 'PILIHAN',
+                'subtitle' => 'Temukan kurasi fashion harian, laptop kerja, dan komponen PC dengan stok terverifikasi dari toko tepercaya.',
+                'badge_top' => 'STOK',
+                'badge_value' => 'LIVE',
+                'badge_bottom' => 'TERJAGA',
                 'primary_cta_label' => 'Belanja Sekarang',
                 'primary_cta_href' => '#katalog-produk',
-                'secondary_cta_label' => 'Lihat Promo',
-                'secondary_cta_href' => '#promo-hari-ini',
+                'secondary_cta_label' => 'Stok Ready',
+                'secondary_cta_href' => route('catalog', ['in_stock' => 1]),
                 'theme' => 'sage',
-                'promo_code' => 'WELCOME20',
             ],
             [
                 'eyebrow' => 'PERANGKAT & RAKITAN PC',
                 'title_prefix' => 'Performa Andal',
-                'title_highlight' => 'Harga Bersahabat',
-                'subtitle' => 'Pilih laptop siap pakai atau rakit PC barebone dengan kombinasi RAM, SSD NVMe, dan monitor sesuai kebutuhan.',
+                'title_highlight' => 'Spesifikasi Jelas',
+                'subtitle' => 'Pilih laptop siap pakai atau rakit PC barebone dengan kombinasi RAM, SSD NVMe, dan komponen sesuai kebutuhan.',
                 'badge_top' => 'STOK',
                 'badge_value' => 'READY',
-                'badge_bottom' => 'GARANSI',
+                'badge_bottom' => 'TERVERIFIKASI',
                 'primary_cta_label' => 'Jelajahi Elektronik',
                 'primary_cta_href' => route('catalog', ['category' => 'elektronik']),
                 'secondary_cta_label' => 'Komponen PC',
                 'secondary_cta_href' => route('catalog', ['category' => 'komponen-pc']),
                 'theme' => 'cream',
-                'promo_code' => 'TECHDEAL',
             ],
         ];
     }
@@ -124,13 +119,13 @@ final class StorefrontShowcase
     /**
      * Resolve rating, review count, and promo discount metadata for a product card.
      *
-     * Uses real backend fields when present, otherwise deterministic preview placeholders
-     * until Reviews and Promotions modules are implemented in upcoming phases.
+     * Only surfaces verified backend review and discount fields when supplied;
+     * never invents synthetic ratings, review counts, or strikethrough discounts.
      *
      * @param  array<string, mixed>  $product
      * @return array{
-     *     rating: float,
-     *     reviews_count: int,
+     *     rating: float|null,
+     *     reviews_count: int|null,
      *     discount_percent: int|null,
      *     compare_at_price: int|null,
      *     is_placeholder: bool,
@@ -138,92 +133,55 @@ final class StorefrontShowcase
      */
     public static function productCardMeta(array $product): array
     {
-        $hasRealRating = isset($product['rating_avg']);
-        $hasRealDiscount = isset($product['discount_percent']) || isset($product['compare_at_price']);
-
-        $seed = abs((int) ($product['id'] ?? crc32((string) ($product['slug'] ?? 'item'))));
-        $rating = $hasRealRating
+        $rating = isset($product['rating_avg']) && is_numeric($product['rating_avg'])
             ? round((float) $product['rating_avg'], 1)
-            : round(4.6 + (($seed % 4) * 0.1), 1);
+            : null;
 
-        $reviewsCount = isset($product['reviews_count'])
-            ? (int) $product['reviews_count']
-            : 28 + (($seed * 17) % 140);
+        $reviewsCount = isset($product['reviews_count']) && is_numeric($product['reviews_count'])
+            ? max(0, (int) $product['reviews_count'])
+            : null;
 
-        $priceMin = (int) ($product['price_min'] ?? 0);
-        $discountPercent = null;
-        $compareAtPrice = null;
+        $discountPercent = isset($product['discount_percent']) && is_numeric($product['discount_percent'])
+            ? (int) $product['discount_percent']
+            : null;
 
-        if ($hasRealDiscount) {
-            $discountPercent = isset($product['discount_percent']) ? (int) $product['discount_percent'] : null;
-            $compareAtPrice = isset($product['compare_at_price']) ? (int) $product['compare_at_price'] : null;
-        } elseif ($priceMin > 0 && ($seed % 3) !== 0) {
-            $presets = [15, 20, 25, 30];
-            $discountPercent = $presets[$seed % count($presets)];
-            $rawCompare = (int) round(($priceMin * 100) / (100 - $discountPercent));
-            $step = $rawCompare >= 1000000 ? 10000 : 1000;
-            $compareAtPrice = (int) (ceil($rawCompare / $step) * $step);
-        }
+        $compareAtPrice = isset($product['compare_at_price']) && is_numeric($product['compare_at_price'])
+            ? (int) $product['compare_at_price']
+            : null;
 
         return [
             'rating' => $rating,
             'reviews_count' => $reviewsCount,
             'discount_percent' => $discountPercent,
             'compare_at_price' => $compareAtPrice,
-            'is_placeholder' => ! ($hasRealRating && $hasRealDiscount),
+            'is_placeholder' => false,
         ];
     }
 
     /**
-     * Featured partner brands strip for storefront landing.
+     * Featured category and official store shortcuts for storefront landing.
      *
-     * TODO: Replace with managed Brands taxonomy once brand entities are added.
-     *
-     * @return list<array{name: string, tagline: string, icon: string}>
+     * @return list<array{name: string, tagline: string, icon: string, href: string}>
      */
     public static function topBrands(): array
     {
         return [
-            ['name' => 'NUSATECH', 'tagline' => 'Komputasi', 'icon' => 'fa-solid fa-laptop-code'],
-            ['name' => 'URBANWEAVE', 'tagline' => 'Apparel', 'icon' => 'fa-solid fa-shirt'],
-            ['name' => 'SILENTGEAR', 'tagline' => 'Periferal', 'icon' => 'fa-solid fa-computer-mouse'],
-            ['name' => 'COREPARTS', 'tagline' => 'Komponen PC', 'icon' => 'fa-solid fa-microchip'],
-            ['name' => 'VIVIDVIEW', 'tagline' => 'Display', 'icon' => 'fa-solid fa-display'],
-            ['name' => 'TOKO UTAMA', 'tagline' => 'Official Store', 'icon' => 'fa-solid fa-store'],
+            ['name' => 'Kaos & Atasan', 'tagline' => 'Fashion', 'icon' => 'fa-solid fa-shirt', 'href' => route('catalog', ['category' => 'kaos-atasan'])],
+            ['name' => 'Laptop & Kerja', 'tagline' => 'Komputasi', 'icon' => 'fa-solid fa-laptop-code', 'href' => route('catalog', ['category' => 'laptop-komputer'])],
+            ['name' => 'Komponen PC', 'tagline' => 'Rakitan', 'icon' => 'fa-solid fa-microchip', 'href' => route('catalog', ['category' => 'komponen-pc'])],
+            ['name' => 'Elektronik', 'tagline' => 'Perangkat', 'icon' => 'fa-solid fa-headphones', 'href' => route('catalog', ['category' => 'elektronik'])],
+            ['name' => 'Stok Tersedia', 'tagline' => 'Siap Kirim', 'icon' => 'fa-solid fa-box-open', 'href' => route('catalog', ['in_stock' => 1])],
+            ['name' => 'Toko Utama ICL', 'tagline' => 'Official Store', 'icon' => 'fa-solid fa-store', 'href' => route('stores.show', 'toko-utama')],
         ];
     }
 
     /**
-     * Customer testimonials shown on the storefront landing page.
-     *
-     * TODO: Replace with verified order reviews when Reviews module ships.
+     * Customer testimonials shown on the storefront landing page when real reviews exist.
      *
      * @return list<array{name: string, initials: string, role: string, rating: int, quote: string}>
      */
     public static function testimonials(): array
     {
-        return [
-            [
-                'name' => 'Rani Pratama',
-                'initials' => 'RP',
-                'role' => 'Pembeli Terverifikasi',
-                'rating' => 5,
-                'quote' => 'Kualitas produk sesuai deskripsi dan pengiriman cepat. Pilihan varian warna serta ukuran kaos sangat jelas.',
-            ],
-            [
-                'name' => 'Bagus Santoso',
-                'initials' => 'BS',
-                'role' => 'Pembeli Terverifikasi',
-                'rating' => 5,
-                'quote' => 'Fitur rakit PC barebone dengan pilihan RAM dan SSD terpisah sangat membantu, stok langsung terpantau.',
-            ],
-            [
-                'name' => 'Nadia Putri',
-                'initials' => 'NP',
-                'role' => 'Pembeli Terverifikasi',
-                'rating' => 5,
-                'quote' => 'Tampilan katalog rapi dan mudah dicari lewat filter kategori. Pengalaman belanja terasa nyaman di HP maupun laptop.',
-            ],
-        ];
+        return [];
     }
 }

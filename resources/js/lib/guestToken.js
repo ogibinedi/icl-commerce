@@ -6,14 +6,12 @@ function generateUuidV4() {
         return window.crypto.randomUUID();
     }
 
-    const bytes = new Uint8Array(16);
-    if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
-        window.crypto.getRandomValues(bytes);
-    } else {
-        for (let i = 0; i < 16; i += 1) {
-            bytes[i] = Math.floor(Math.random() * 256);
-        }
+    if (typeof window === 'undefined' || !window.crypto?.getRandomValues) {
+        throw new Error('Browser crypto CSPRNG tidak tersedia untuk membangkitkan guest token aman.');
     }
+
+    const bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
 
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;

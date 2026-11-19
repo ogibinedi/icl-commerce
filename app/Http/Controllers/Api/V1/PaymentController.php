@@ -12,7 +12,6 @@ use App\Http\Responses\ApiResponse;
 use App\Services\PaymentService;
 use App\Support\GuestToken;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 
 class PaymentController extends Controller
 {
@@ -26,7 +25,7 @@ class PaymentController extends Controller
             checkoutCode: $code,
             user: $request->user(),
             guestTokenHash: GuestToken::hashFromRequest($request),
-            rawGuestAccessToken: $this->resolveGuestAccessToken($request),
+            rawGuestAccessToken: GuestToken::accessTokenFromRequest($request),
             forceRetry: (bool) $request->boolean('retry'),
         );
 
@@ -48,7 +47,7 @@ class PaymentController extends Controller
             checkoutCode: $code,
             user: $request->user(),
             guestTokenHash: GuestToken::hashFromRequest($request),
-            rawGuestAccessToken: $this->resolveGuestAccessToken($request),
+            rawGuestAccessToken: GuestToken::accessTokenFromRequest($request),
             bankCode: $data['bank_code'] ?? null,
         );
 
@@ -69,7 +68,7 @@ class PaymentController extends Controller
             checkoutCode: $code,
             user: $request->user(),
             guestTokenHash: GuestToken::hashFromRequest($request),
-            rawGuestAccessToken: $this->resolveGuestAccessToken($request),
+            rawGuestAccessToken: GuestToken::accessTokenFromRequest($request),
             proofFile: $request->file('proof'),
             metadata: [
                 'bank_name' => $data['bank_name'] ?? null,
@@ -85,17 +84,5 @@ class PaymentController extends Controller
             ],
             'Bukti transfer berhasil diunggah dan sedang menunggu verifikasi admin.',
         );
-    }
-
-    private function resolveGuestAccessToken(Request $request): ?string
-    {
-        $headerToken = $request->header('X-Guest-Access-Token');
-        if (is_string($headerToken) && trim($headerToken) !== '') {
-            return trim($headerToken);
-        }
-
-        $queryToken = $request->query('access_token');
-
-        return is_string($queryToken) && trim($queryToken) !== '' ? trim($queryToken) : null;
     }
 }

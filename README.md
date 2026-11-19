@@ -8,7 +8,7 @@ Status repositori: **private (`proprietary`) — Fase 1–7 (fondasi, katalog, c
 
 ## Fitur & Prinsip Arsitektur
 
-- **Arsitektur Berlapis Satu Arah:** `Middleware -> FormRequest -> Controller (Web / Api\V1) -> Service/Action -> RepositoryContract -> Model`. Logika bisnis dan transaksi database (`DB::transaction`) terpusat di lapisan `Service`.
+- **Arsitektur Berlapis Satu Arah:** `Middleware -> FormRequest -> Controller (Web / Api\V1) -> Service -> RepositoryContract -> Model`. Logika bisnis dan transaksi database (`DB::transaction`) terpusat di lapisan `Service`.
 - **Unified RESTful API `/api/v1`:** Komponen interaktif Vue di web (cookie session + CSRF) dan aplikasi mobile masa depan (Bearer Token via Laravel Sanctum) memakai kontrak endpoint dan `JsonResource` yang sama.
 - **Multi-Store Ready dari Hari Ke-1:** Dukungan `stores`, `store_members`, `UNIQUE(store_id, sku)`, dan pemisahan `checkouts -> orders` per toko (v1 berjalan dengan 1 toko default dari seeder).
 - **Katalog Adaptif per Kategori:** Mendukung atribut varian dan spesifikasi dinamis (`categories`, `attributes`, `attribute_options`, `category_attributes`), prinsip minimal 1 varian per produk, serta slot `ProductType` (`physical`, `digital`, `preorder`).
@@ -99,9 +99,7 @@ gitleaks git --verbose
 
 ```text
 app/
-├── Actions/                 Use-case orkestrasi kompleks
 ├── Enums/                   OrderStatus, PaymentStatus, ProductType, StoreRole, ApiErrorCode
-├── Events/ & Listeners/     Efek samping asinkron
 ├── Exceptions/              DomainException & error transaksi spesifik
 ├── Http/
 │   ├── Controllers/Web/     Blade SSR controllers
@@ -110,11 +108,12 @@ app/
 │   ├── Requests/            FormRequest validasi Web & API
 │   ├── Resources/V1/        JsonResource DTO
 │   └── Responses/           ApiResponse helper terstandar
+├── Mail/                    Queued Mailables (OrderCreatedMail, OrderPaidMail, OrderShippedMail)
 ├── Models/                  Eloquent models ($fillable eksplisit)
 ├── Policies/                Otorisasi kepemilikan & isolasi toko
 ├── Repositories/            Contracts (interface) & Eloquent implementations
 ├── Services/                Logika bisnis & transaksi database
-└── Support/                 Money, GuestToken, StoreContext, PhoneNormalizer, IpShield, MediaUrl, WebpImageProcessor
+└── Support/                 Money, GuestToken, StoreContext, PhoneNormalizer, IpShield, MediaUrl, WebpImageProcessor, StorefrontShowcase
 ```
 
 Lihat [PROGRESS.md](PROGRESS.md) untuk status milestone dan [CHANGELOG.md](CHANGELOG.md) untuk riwayat perubahan.

@@ -21,7 +21,7 @@
                         <div class="d-flex flex-column gap-2 small opacity-90">
                             <div class="d-flex align-items-center gap-2">
                                 <i class="fa-solid fa-circle-check"></i>
-                                <span>Akses promo &amp; voucher member</span>
+                                <span>Kelola alamat &amp; lacak pengiriman</span>
                             </div>
                             <div class="d-flex align-items-center gap-2">
                                 <i class="fa-solid fa-circle-check"></i>

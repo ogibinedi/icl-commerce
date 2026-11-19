@@ -13,14 +13,14 @@
             <div class="icl-shell d-flex flex-wrap align-items-center justify-content-center justify-content-md-between gap-2">
                 <div class="d-flex flex-wrap align-items-center justify-content-center justify-content-md-start gap-2 text-center text-md-start">
                     <span class="badge rounded-pill bg-white text-primary fw-bold px-2 py-1" style="font-size: 0.7rem;">
-                        <i class="fa-solid fa-leaf me-1" aria-hidden="true"></i>PROMO
+                        <i class="fa-solid fa-leaf me-1" aria-hidden="true"></i>TERKURASI
                     </span>
                     <span>
-                        Promo Pilihan ICL: Hemat hingga <strong>50%</strong> &amp; kode voucher <strong>WELCOME20</strong>
+                        Stok atomik real-time &amp; ongkir multi-kurir terintegrasi di <strong>{{ config('app.name', 'ICL Commerce') }}</strong>
                     </span>
                 </div>
-                <a href="{{ route('catalog') }}#promo-hari-ini" class="icl-announcement-cta">
-                    Belanja Sekarang
+                <a href="{{ route('catalog', ['in_stock' => 1]) }}" class="icl-announcement-cta">
+                    Lihat Katalog
                 </a>
             </div>
         </div>
@@ -181,7 +181,7 @@
                                 </div>
                                 <div>
                                     <h2 class="h6 fw-bold mb-1">Berlangganan Newsletter Kami</h2>
-                                    <p class="small mb-0 opacity-75">Dapatkan info koleksi terbaru, promo kilat, dan voucher eksklusif langsung di kotak masuk Anda.</p>
+                                    <p class="small mb-0 opacity-75">Dapatkan info rilis produk baru dan pembaruan katalog toko langsung di daftar catatan Anda.</p>
                                 </div>
                             </div>
                         </div>

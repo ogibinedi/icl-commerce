@@ -6,8 +6,8 @@
         : route('products.show', $product['slug']);
 
     $meta = \App\Support\StorefrontShowcase::productCardMeta($product);
-    $fullStars = (int) floor($meta['rating']);
-    $hasHalfStar = ($meta['rating'] - $fullStars) >= 0.4;
+    $fullStars = $meta['rating'] !== null ? (int) floor($meta['rating']) : 0;
+    $hasHalfStar = $meta['rating'] !== null && ($meta['rating'] - $fullStars) >= 0.4;
 @endphp
 
 <article {{ $attributes->merge(['class' => 'card h-100 product-card']) }}>
@@ -71,22 +71,26 @@
                 @endif
             </div>
 
-            <div class="d-flex align-items-center gap-1 mt-1" title="Rating preview">
-                <span class="icl-rating-stars" aria-hidden="true">
-                    @for ($s = 1; $s <= 5; $s++)
-                        @if ($s <= $fullStars)
-                            <i class="fa-solid fa-star"></i>
-                        @elseif ($s === $fullStars + 1 && $hasHalfStar)
-                            <i class="fa-solid fa-star-half-stroke"></i>
-                        @else
-                            <i class="fa-regular fa-star"></i>
-                        @endif
-                    @endfor
-                </span>
-                <span class="small text-secondary tabular-nums" style="font-size: 0.75rem;">
-                    ({{ $meta['reviews_count'] }})
-                </span>
-            </div>
+            @if ($meta['rating'] !== null)
+                <div class="d-flex align-items-center gap-1 mt-1" aria-label="Rating {{ $meta['rating'] }} dari 5">
+                    <span class="icl-rating-stars" aria-hidden="true">
+                        @for ($s = 1; $s <= 5; $s++)
+                            @if ($s <= $fullStars)
+                                <i class="fa-solid fa-star"></i>
+                            @elseif ($s === $fullStars + 1 && $hasHalfStar)
+                                <i class="fa-solid fa-star-half-stroke"></i>
+                            @else
+                                <i class="fa-regular fa-star"></i>
+                            @endif
+                        @endfor
+                    </span>
+                    @if ($meta['reviews_count'] !== null)
+                        <span class="small text-secondary tabular-nums" style="font-size: 0.75rem;">
+                            ({{ $meta['reviews_count'] }})
+                        </span>
+                    @endif
+                </div>
+            @endif
 
             <div class="d-flex align-items-center justify-content-between gap-2 mt-2 pt-2 border-top small">
                 <span class="text-secondary text-truncate min-w-0">

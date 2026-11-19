@@ -36,7 +36,7 @@ class OrderController extends Controller
             code: $code,
             user: $request->user(),
             guestTokenHash: GuestToken::hashFromRequest($request),
-            rawGuestAccessToken: $this->resolveGuestAccessToken($request),
+            rawGuestAccessToken: GuestToken::accessTokenFromRequest($request),
         );
 
         return ApiResponse::success(new OrderResource($order));
@@ -50,7 +50,7 @@ class OrderController extends Controller
             code: $code,
             user: $request->user(),
             guestTokenHash: GuestToken::hashFromRequest($request),
-            rawGuestAccessToken: $this->resolveGuestAccessToken($request),
+            rawGuestAccessToken: GuestToken::accessTokenFromRequest($request),
             reason: $data['reason'] ?? null,
         );
 
@@ -73,17 +73,5 @@ class OrderController extends Controller
             new OrderResource($order),
             'Pesanan berhasil dikonfirmasi selesai.',
         );
-    }
-
-    private function resolveGuestAccessToken(Request $request): ?string
-    {
-        $headerToken = $request->header('X-Guest-Access-Token');
-        if (is_string($headerToken) && trim($headerToken) !== '') {
-            return trim($headerToken);
-        }
-
-        $queryToken = $request->query('access_token');
-
-        return is_string($queryToken) && trim($queryToken) !== '' ? trim($queryToken) : null;
     }
 }

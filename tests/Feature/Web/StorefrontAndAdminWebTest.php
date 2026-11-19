@@ -107,15 +107,24 @@ class StorefrontAndAdminWebTest extends TestCase
 
         $this->get('/')
             ->assertOk()
-            ->assertSee('Promo Pilihan Hari Ini')
-            ->assertSee('Deal Of The Day')
-            ->assertSee('Berlangganan Newsletter Kami');
+            ->assertSee('Produk Siap Kirim')
+            ->assertSee('Cek Ongkir Sebelum Checkout')
+            ->assertSee('Berlangganan Newsletter Kami')
+            ->assertDontSee('WELCOME20')
+            ->assertDontSee('TECHDEAL')
+            ->assertDontSee('Pembeli Terverifikasi')
+            ->assertDontSee('Deal Of The Day')
+            ->assertDontSee('Rating preview');
+
+        $this->get('/register')
+            ->assertOk()
+            ->assertDontSee('WELCOME20');
 
         $this->get('/catalog?q=Ultrabook')
             ->assertOk()
             ->assertSee('Hasil Pencarian: "Ultrabook"', false)
-            ->assertDontSee('Promo Pilihan Hari Ini')
-            ->assertDontSee('Deal Of The Day');
+            ->assertDontSee('Produk Siap Kirim')
+            ->assertDontSee('Cek Ongkir Sebelum Checkout');
     }
 
     public function test_cart_and_checkout_pages_render_full_width_shell_and_vue_workbench(): void

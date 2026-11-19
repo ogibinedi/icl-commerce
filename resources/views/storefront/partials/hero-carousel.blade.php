@@ -2,7 +2,7 @@
     $heroSlides = \App\Support\StorefrontShowcase::heroSlides();
 @endphp
 
-<section class="icl-hero-wrap mb-4" aria-label="Sorotan Promo Utama">
+<section class="icl-hero-wrap mb-4" aria-label="Sorotan Koleksi Utama">
     <div id="heroStorefrontCarousel" class="carousel slide" data-bs-ride="carousel" data-bs-interval="6500">
         <div class="carousel-indicators icl-hero-indicators">
             @foreach ($heroSlides as $idx => $slide)
@@ -51,9 +51,6 @@
                                     <a href="{{ $slide['secondary_cta_href'] }}" class="btn btn-light border rounded-3 px-4 py-2 fw-semibold bg-white">
                                         {{ $slide['secondary_cta_label'] }}
                                     </a>
-                                    <span class="badge bg-white text-primary border px-3 py-2 rounded-pill fw-semibold">
-                                        Kode: <span class="text-dark">{{ $slide['promo_code'] }}</span>
-                                    </span>
                                 </div>
 
                                 <div class="d-flex flex-wrap align-items-center gap-3 gap-md-4 small text-dark fw-medium">
@@ -79,7 +76,7 @@
                                             <i class="fa-solid fa-headphones fa-2x"></i>
                                         </div>
                                         <div class="small fw-bold text-dark">Audio &amp; Gadget</div>
-                                        <div class="text-primary fw-semibold" style="font-size: 0.78rem;">Mulai Rp 249rb</div>
+                                        <div class="text-primary fw-semibold" style="font-size: 0.78rem;">Periferal Kerja</div>
                                     </div>
 
                                     <div class="icl-pedestal-card" style="width: 195px; transform: translateY(-16px);">

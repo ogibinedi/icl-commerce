@@ -48,27 +48,13 @@ class CheckoutController extends Controller
 
     public function show(Request $request, string $code): JsonResponse
     {
-        $rawAccessToken = $this->resolveGuestAccessToken($request);
-
         $checkout = $this->checkoutService->getAuthorizedCheckout(
             code: $code,
             user: $request->user(),
             guestTokenHash: GuestToken::hashFromRequest($request),
-            rawGuestAccessToken: $rawAccessToken,
+            rawGuestAccessToken: GuestToken::accessTokenFromRequest($request),
         );
 
         return ApiResponse::success(new CheckoutResource($checkout));
-    }
-
-    private function resolveGuestAccessToken(Request $request): ?string
-    {
-        $headerToken = $request->header('X-Guest-Access-Token');
-        if (is_string($headerToken) && trim($headerToken) !== '') {
-            return trim($headerToken);
-        }
-
-        $queryToken = $request->query('access_token');
-
-        return is_string($queryToken) && trim($queryToken) !== '' ? trim($queryToken) : null;
     }
 }

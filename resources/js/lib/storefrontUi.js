@@ -339,52 +339,6 @@ function initLiveCartDrawer() {
     });
 }
 
-function initDealCountdown() {
-    const hoursEl = document.querySelector('[data-countdown-hours]');
-    const minsEl = document.querySelector('[data-countdown-mins]');
-    const secsEl = document.querySelector('[data-countdown-secs]');
-
-    if (!hoursEl || !minsEl || !secsEl) {
-        return;
-    }
-
-    const update = () => {
-        const now = new Date();
-        const end = new Date(now);
-        end.setHours(23, 59, 59, 999);
-        const diffSec = Math.max(0, Math.floor((end.getTime() - now.getTime()) / 1000));
-
-        const h = Math.floor(diffSec / 3600);
-        const m = Math.floor((diffSec % 3600) / 60);
-        const s = diffSec % 60;
-
-        hoursEl.textContent = String(h).padStart(2, '0');
-        minsEl.textContent = String(m).padStart(2, '0');
-        secsEl.textContent = String(s).padStart(2, '0');
-    };
-
-    update();
-    window.setInterval(update, 1000);
-}
-
-function initRailScrollers() {
-    document.querySelectorAll('[data-rail-dir]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            const targetId = btn.dataset.railTarget;
-            const rail = targetId ? document.getElementById(targetId) : null;
-            if (!rail) {
-                return;
-            }
-
-            const delta = Math.max(240, rail.clientWidth * 0.65);
-            rail.scrollBy({
-                left: btn.dataset.railDir === 'prev' ? -delta : delta,
-                behavior: 'smooth',
-            });
-        });
-    });
-}
-
 function initNewsletterPreview() {
     const form = document.querySelector('[data-newsletter-form]');
     const feedback = document.querySelector('[data-newsletter-feedback]');
@@ -400,7 +354,7 @@ function initNewsletterPreview() {
             return;
         }
 
-        feedback.textContent = `Terima kasih! ${email} tercatat untuk daftar pembaruan promo ICL Commerce.`;
+        feedback.textContent = `Catatan lokal: langganan email untuk ${email} belum terhubung ke server.`;
         feedback.classList.remove('d-none');
         if (input) {
             input.value = '';
@@ -411,7 +365,6 @@ function initNewsletterPreview() {
 export function initStorefrontUi() {
     initWishlistPreview();
     initLiveCartDrawer();
-    initDealCountdown();
     initRailScrollers();
     initNewsletterPreview();
 }

@@ -3,7 +3,7 @@
 namespace Tests\Unit\Support;
 
 use App\Support\StorefrontShowcase;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class StorefrontShowcaseTest extends TestCase
 {
@@ -28,7 +28,7 @@ class StorefrontShowcaseTest extends TestCase
         $this->assertFalse($meta['is_placeholder']);
     }
 
-    public function test_product_card_meta_falls_back_to_deterministic_preview_data(): void
+    public function test_product_card_meta_does_not_fabricate_ratings_or_discounts_when_absent(): void
     {
         $product = [
             'id' => 7,
@@ -36,15 +36,22 @@ class StorefrontShowcaseTest extends TestCase
             'price_min' => 89000,
         ];
 
-        $first = StorefrontShowcase::productCardMeta($product);
-        $second = StorefrontShowcase::productCardMeta($product);
+        $meta = StorefrontShowcase::productCardMeta($product);
 
-        $this->assertSame($first, $second);
-        $this->assertTrue($first['is_placeholder']);
-        $this->assertGreaterThanOrEqual(4.6, $first['rating']);
-        $this->assertGreaterThan(0, $first['reviews_count']);
-        $this->assertNotNull($first['discount_percent']);
-        $this->assertGreaterThan(89000, $first['compare_at_price']);
+        $this->assertFalse($meta['is_placeholder']);
+        $this->assertNull($meta['rating']);
+        $this->assertNull($meta['reviews_count']);
+        $this->assertNull($meta['discount_percent']);
+        $this->assertNull($meta['compare_at_price']);
+    }
+
+    public function test_showcase_does_not_publish_fabricated_promo_codes_or_testimonials(): void
+    {
+        $this->assertSame([], StorefrontShowcase::testimonials());
+
+        foreach (StorefrontShowcase::heroSlides() as $slide) {
+            $this->assertArrayNotHasKey('promo_code', $slide);
+        }
     }
 
     public function test_category_visual_maps_known_and_unknown_slugs(): void

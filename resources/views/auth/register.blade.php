@@ -20,9 +20,9 @@
 
                         <div class="bg-white bg-opacity-10 rounded-3 p-3 small">
                             <div class="fw-semibold mb-1">
-                                <i class="fa-solid fa-ticket me-1"></i>Promo Member Baru
+                                <i class="fa-solid fa-shield-halved me-1"></i>Keuntungan Akun Member
                             </div>
-                            <div class="opacity-90">Gunakan kode <strong>WELCOME20</strong> saat promo tersedia.</div>
+                            <div class="opacity-90">Simpan buku alamat, pantau status pembayaran, dan lacak resi kurir lebih cepat.</div>
                         </div>
                     </div>
 

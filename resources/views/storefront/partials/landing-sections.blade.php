@@ -63,11 +63,11 @@
 @endif
 
 @if ($dealProducts->isNotEmpty())
-    <section id="promo-hari-ini" class="mb-4" aria-label="Promo Pilihan Hari Ini">
+    <section id="produk-siap-kirim" class="mb-4" aria-label="Produk Siap Kirim">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
             <div class="d-flex flex-wrap align-items-center gap-2">
-                <h2 class="icl-section-heading mb-0">Promo Pilihan Hari Ini</h2>
-                <span class="badge bg-danger-subtle text-danger rounded-pill fw-semibold">Pilihan Editor</span>
+                <h2 class="icl-section-heading mb-0">Produk Siap Kirim</h2>
+                <span class="badge bg-success-subtle text-primary rounded-pill fw-semibold">Stok Tersedia</span>
             </div>
 
             <div class="d-flex align-items-center gap-2">
@@ -77,7 +77,7 @@
                     style="width: 32px; height: 32px;"
                     data-rail-target="dealsHorizontalRail"
                     data-rail-dir="prev"
-                    aria-label="Geser promo ke kiri"
+                    aria-label="Geser daftar ke kiri"
                 >
                     <i class="fa-solid fa-chevron-left"></i>
                 </button>
@@ -87,12 +87,12 @@
                     style="width: 32px; height: 32px;"
                     data-rail-target="dealsHorizontalRail"
                     data-rail-dir="next"
-                    aria-label="Geser promo ke kanan"
+                    aria-label="Geser daftar ke kanan"
                 >
                     <i class="fa-solid fa-chevron-right"></i>
                 </button>
-                <a href="#katalog-produk" class="icl-section-link ms-1">
-                    <span>Semua Promo</span>
+                <a href="{{ route('catalog', ['in_stock' => 1]) }}" class="icl-section-link ms-1">
+                    <span>Semua Produk</span>
                     <i class="fa-solid fa-arrow-right"></i>
                 </a>
             </div>
@@ -100,28 +100,28 @@
 
         <div id="dealsHorizontalRail" class="icl-deals-rail">
             @foreach ($dealProducts as $dealProduct)
-                <x-product-card :product="$dealProduct" badge-style="deal" :eager="$loop->index < 2" />
+                <x-product-card :product="$dealProduct" :eager="$loop->index < 2" />
             @endforeach
         </div>
     </section>
 @endif
 
-<section class="mb-5" aria-label="Banner Penawaran Spesial">
+<section class="mb-5" aria-label="Sorotan Fitur Belanja">
     <div class="row g-3">
         <div class="col-12 col-lg-6">
             <div class="icl-promo-card is-summer h-100 d-flex align-items-center justify-content-between gap-3">
                 <div class="min-w-0">
                     <span class="badge bg-white text-primary border rounded-pill mb-2 px-3 py-1 fw-semibold">
-                        Promo Musiman
+                        Rakit Fleksibel
                     </span>
-                    <h3 class="h4 fw-bold text-dark mb-1">Diskon Hingga 50%</h3>
-                    <p class="small text-secondary mb-3">Untuk item pilihan Fashion, Ultrabook &amp; Aksesoris Kerja.</p>
-                    <a href="{{ route('catalog', ['sort' => 'price_asc']) }}" class="btn btn-primary btn-sm rounded-3 px-3 py-2 fw-semibold">
-                        Belanja Sekarang <i class="fa-solid fa-arrow-right ms-1"></i>
+                    <h3 class="h4 fw-bold text-dark mb-1">Kombinasi Varian &amp; Add-on</h3>
+                    <p class="small text-secondary mb-3">Pilih varian ukuran, warna, atau modul RAM dan SSD terpisah sesuai stok toko.</p>
+                    <a href="{{ route('catalog', ['category' => 'komponen-pc']) }}" class="btn btn-primary btn-sm rounded-3 px-3 py-2 fw-semibold">
+                        Jelajahi Komponen PC <i class="fa-solid fa-arrow-right ms-1"></i>
                     </a>
                 </div>
                 <div class="d-none d-sm-flex align-items-center justify-content-center rounded-circle bg-white shadow-sm flex-shrink-0" style="width: 108px; height: 108px; color: #165b33;">
-                    <i class="fa-solid fa-bag-shopping fa-3x"></i>
+                    <i class="fa-solid fa-cubes fa-3x"></i>
                 </div>
             </div>
         </div>
@@ -130,29 +130,16 @@
             <div class="icl-promo-card is-deal h-100 d-flex align-items-center justify-content-between gap-3">
                 <div class="min-w-0">
                     <span class="badge bg-warning-subtle text-dark border border-warning-subtle rounded-pill mb-2 px-3 py-1 fw-semibold">
-                        <i class="fa-regular fa-clock me-1"></i>Deal Of The Day
+                        <i class="fa-solid fa-truck-fast me-1"></i>Multi-Kurir &amp; Transparan
                     </span>
-                    <h3 class="h4 fw-bold text-dark mb-2">Penawaran Berakhir Dalam</h3>
-                    <div class="d-flex flex-wrap align-items-center gap-2 mb-3 tabular-nums">
-                        <div class="icl-countdown-box">
-                            <span class="value" data-countdown-hours>12</span>
-                            <span class="label">Jam</span>
-                        </div>
-                        <div class="icl-countdown-box">
-                            <span class="value" data-countdown-mins>45</span>
-                            <span class="label">Menit</span>
-                        </div>
-                        <div class="icl-countdown-box">
-                            <span class="value" data-countdown-secs>30</span>
-                            <span class="label">Detik</span>
-                        </div>
-                    </div>
+                    <h3 class="h4 fw-bold text-dark mb-1">Cek Ongkir Sebelum Checkout</h3>
+                    <p class="small text-secondary mb-3">Estimasi biaya kirim dihitung dari berat aktual atau volumetrik per toko resmi.</p>
                     <a href="{{ route('catalog', ['in_stock' => 1]) }}" class="btn btn-amber-cta btn-sm rounded-3 px-3 py-2">
-                        Ambil Promo <i class="fa-solid fa-arrow-right ms-1"></i>
+                        Lihat Produk Tersedia <i class="fa-solid fa-arrow-right ms-1"></i>
                     </a>
                 </div>
                 <div class="d-none d-sm-flex align-items-center justify-content-center rounded-circle bg-white shadow-sm flex-shrink-0" style="width: 108px; height: 108px; color: #d97706;">
-                    <i class="fa-solid fa-bolt fa-3x"></i>
+                    <i class="fa-solid fa-route fa-3x"></i>
                 </div>
             </div>
         </div>

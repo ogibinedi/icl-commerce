@@ -44,6 +44,16 @@ return new class extends Migration
      */
     public function down(): void
     {
+        $hasCrossActorDuplicates = DB::table('checkouts')
+            ->select('idempotency_key')
+            ->groupBy('idempotency_key')
+            ->havingRaw('COUNT(*) > 1')
+            ->exists();
+
+        if ($hasCrossActorDuplicates) {
+            throw new RuntimeException('Rollback dibatalkan: terdapat idempotency_key identik lintas aktor pada tabel checkouts.');
+        }
+
         Schema::table('checkouts', function (Blueprint $table): void {
             $table->dropUnique('checkouts_actor_scope_idempotency_key_unique');
             $table->unique('idempotency_key');

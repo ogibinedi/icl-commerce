@@ -4,7 +4,14 @@ Semua perubahan penting pada proyek **ICL Commerce** dicatat di dokumen ini. For
 
 ## [Unreleased]
 
-### Added
+### Added / Changed
+
+- **Perbaikan Temuan Audit Storefront, Atomicity `IpShield` & Security Hygiene:**
+  - Menghapus generasi rating/ulasan/diskon/harga coret pseudo-random pada `StorefrontShowcase::productCardMeta()`, kode voucher fiktif (`WELCOME20`, `TECHDEAL`), klaim promo `"50%"`/`"Deal Of The Day"` statis, serta testimoni hardcode `'Pembeli Terverifikasi'` dari seluruh tampilan storefront & halaman auth.
+  - Mengubah penghitung strike `IpShield::recordStrike()` menjadi atomik berbasis `Cache::add()` + `Cache::increment()`.
+  - Memperketat `Checkout::resolveActorScope()` agar melempar `InvalidArgumentException` bila tidak ada identitas pengguna maupun guest token (menghapus fallback `'guest:anonymous'`), dan menghapus fallback `Math.random()` di `resources/js/lib/guestToken.js`.
+  - Menghapus query string `?access_token` di `GuestToken::accessTokenFromRequest()` serta mengonsolidasikan `CheckoutController`, `OrderController`, dan `PaymentController` agar hanya membaca header `X-Guest-Access-Token`.
+  - Menambahkan guard duplikasi pada `down()` migrasi P8.1, komentar peringatan produksi `APP_DEBUG` di `.env.example`, dan menyelaraskan struktur folder di `README.md`.
 
 - **Peningkatan Arsitektural Lanjutan (P8.1 & P8.3):**
   - **P8.1 (Idempotency Key Terisolasi Per Aktor):** Menambahkan migrasi `2026_11_19_121020_add_actor_scope_to_checkouts_table.php` yang menambahkan kolom `actor_scope` (termasuk backfill baris lama) dan mengganti indeks unik global `idempotency_key` menjadi unik komposit `(actor_scope, idempotency_key)`, beserta `Checkout::resolveActorScope()` serta pembaruan `CheckoutRepositoryContract`, `EloquentCheckoutRepository`, dan `CheckoutService`.

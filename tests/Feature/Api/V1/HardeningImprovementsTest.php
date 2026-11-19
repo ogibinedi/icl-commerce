@@ -13,6 +13,7 @@ use App\Exceptions\ShippingQuoteChangedException;
 use App\Mail\OrderPaidMail;
 use App\Models\CartItem;
 use App\Models\Category;
+use App\Models\Checkout;
 use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\OrderStatusHistory;
@@ -30,6 +31,7 @@ use App\Services\Contracts\ShippingGatewayInterface;
 use App\Services\OrderLifecycleService;
 use App\Services\PaymentService;
 use App\Support\GuestToken;
+use App\Support\IpShield;
 use Database\Seeders\CatalogTaxonomySeeder;
 use Database\Seeders\StoreAndUserSeeder;
 use Illuminate\Database\Events\TransactionBeginning;
@@ -40,6 +42,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use InvalidArgumentException;
 use Tests\TestCase;
 
 class HardeningImprovementsTest extends TestCase
@@ -625,5 +628,73 @@ class HardeningImprovementsTest extends TestCase
             ->assertStatus(409)
             ->assertJsonPath('success', false)
             ->assertJsonPath('error_code', ApiErrorCode::IDEMPOTENCY_CONFLICT->value);
+    }
+
+    public function test_audit_hardening_fixes_actor_scope_guest_access_header_only_and_atomic_ip_shield(): void
+    {
+        // 1. Checkout::resolveActorScope rejects empty user & guest identity instead of grouping into guest:anonymous.
+        $threw = false;
+        try {
+            Checkout::resolveActorScope(null, null);
+        } catch (InvalidArgumentException) {
+            $threw = true;
+        }
+        $this->assertTrue($threw, 'Expected InvalidArgumentException when resolving empty actor scope.');
+
+        // 2. IpShield::recordStrike atomically increments strike counters until reaching ban threshold.
+        config([
+            'commerce.security.ip_shield.enabled' => true,
+            'commerce.security.ip_shield.strike_window_seconds' => 300,
+            'commerce.security.ip_shield.strike_threshold' => 5,
+            'commerce.security.ip_shield.ban_minutes' => 15,
+        ]);
+
+        $shield = app(IpShield::class);
+        $ip = '198.51.100.240';
+        $shield->clear($ip);
+
+        $this->assertFalse($shield->recordStrike($ip, 'test_strike', 2));
+        $this->assertFalse($shield->recordStrike($ip, 'test_strike', 2));
+        $this->assertTrue($shield->recordStrike($ip, 'test_strike', 2));
+        $this->assertTrue($shield->isTemporarilyBanned($ip));
+        $shield->clear($ip);
+
+        // 3. Query string ?access_token= is no longer accepted for guest lookup; only X-Guest-Access-Token header works.
+        $this->seed([StoreAndUserSeeder::class, CatalogTaxonomySeeder::class]);
+
+        $store = Store::query()->where('slug', 'toko-utama')->firstOrFail();
+        $category = Category::query()->where('slug', 'laptop-komputer')->firstOrFail();
+        $variant = $this->createVariantWithStock($store, $category, 'AUD-ACC-01', 150000, 5);
+
+        $guestToken = GuestToken::generate();
+        $this->postJson('/api/v1/cart/items', ['variant_id' => $variant->id, 'qty' => 1], [
+            'X-Guest-Token' => $guestToken,
+        ])->assertStatus(201);
+
+        $checkoutRes = $this->postJson(
+            '/api/v1/checkout',
+            $this->deliveryPayload('Audit Guest', 'auditguest@example.com'),
+            ['X-Guest-Token' => $guestToken, 'Idempotency-Key' => 'p9-00001'],
+        )->assertStatus(201);
+
+        $checkoutCode = (string) $checkoutRes->json('data.checkout.code');
+        $orderCode = (string) $checkoutRes->json('data.checkout.orders.0.code');
+        $rawAccessToken = (string) $checkoutRes->json('data.guest_access_token');
+
+        // Without X-Guest-Token and with query ?access_token=, requests must NOT authorize (404).
+        $this->getJson("/api/v1/checkouts/{$checkoutCode}?access_token=".urlencode($rawAccessToken))
+            ->assertStatus(404);
+        $this->getJson("/api/v1/orders/{$orderCode}?access_token=".urlencode($rawAccessToken))
+            ->assertStatus(404);
+        $this->postJson("/api/v1/checkouts/{$checkoutCode}/payments/manual?access_token=".urlencode($rawAccessToken))
+            ->assertStatus(404);
+
+        // Using X-Guest-Access-Token header without X-Guest-Token succeeds cleanly.
+        $this->getJson("/api/v1/checkouts/{$checkoutCode}", ['X-Guest-Access-Token' => $rawAccessToken])
+            ->assertOk()
+            ->assertJsonPath('data.code', $checkoutCode);
+        $this->getJson("/api/v1/orders/{$orderCode}", ['X-Guest-Access-Token' => $rawAccessToken])
+            ->assertOk()
+            ->assertJsonPath('data.code', $orderCode);
     }
 }

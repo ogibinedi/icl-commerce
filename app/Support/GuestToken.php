@@ -47,12 +47,7 @@ final class GuestToken
     public static function accessTokenFromRequest(Request $request): ?string
     {
         $headerToken = $request->header('X-Guest-Access-Token');
-        if (is_string($headerToken) && trim($headerToken) !== '') {
-            return trim($headerToken);
-        }
 
-        $queryToken = $request->query('access_token');
-
-        return is_string($queryToken) && trim($queryToken) !== '' ? trim($queryToken) : null;
+        return is_string($headerToken) && trim($headerToken) !== '' ? trim($headerToken) : null;
     }
 }

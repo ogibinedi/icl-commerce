@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use InvalidArgumentException;
 
 class Checkout extends Model
 {
@@ -44,7 +45,11 @@ class Checkout extends Model
             return 'user:'.$userId;
         }
 
-        return 'guest:'.($guestTokenHash !== null && $guestTokenHash !== '' ? $guestTokenHash : 'anonymous');
+        if ($guestTokenHash !== null && trim($guestTokenHash) !== '') {
+            return 'guest:'.trim($guestTokenHash);
+        }
+
+        throw new InvalidArgumentException('Checkout harus memiliki identitas pengguna atau guest token yang valid.');
     }
 
     protected static function booted(): void
