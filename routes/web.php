@@ -23,6 +23,8 @@ Route::middleware('throttle:web-public')->group(function (): void {
     Route::get('/stores/{storeSlug}/products/{productSlug}', [StorefrontController::class, 'showInStore'])->name('stores.products.show');
     Route::get('/cart', [CheckoutPageController::class, 'cart'])->name('cart.index');
     Route::get('/checkout', [CheckoutPageController::class, 'checkout'])->name('checkout.index');
+    Route::get('/cek-pesanan', [CheckoutPageController::class, 'guestLookup'])->name('orders.guest_lookup');
+    Route::get('/wishlist', [CheckoutPageController::class, 'wishlist'])->name('wishlist.index');
     Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
 });
 

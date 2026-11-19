@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\V1\StoreAdmin\ProductImageController as StoreAdminP
 use App\Http\Controllers\Api\V1\StoreAdmin\StoreMemberController as StoreAdminStoreMemberController;
 use App\Http\Controllers\Api\V1\StoreAdmin\VariantStockController as StoreAdminVariantStockController;
 use App\Http\Controllers\Api\V1\Webhook\MidtransWebhookController;
+use App\Http\Controllers\Api\V1\WishlistController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class)
@@ -89,6 +90,24 @@ Route::prefix('cart')
             ->whereNumber('cartItemId')
             ->name('items.destroy');
         Route::delete('/', [CartController::class, 'clear'])->name('clear');
+    });
+
+Route::prefix('wishlist')
+    ->name('wishlist.')
+    ->group(function (): void {
+        Route::get('/', [WishlistController::class, 'index'])
+            ->middleware(['guest.token:optional', 'throttle:api'])
+            ->name('index');
+        Route::post('/toggle', [WishlistController::class, 'toggle'])
+            ->middleware(['guest.token:required', 'throttle:api'])
+            ->name('toggle');
+        Route::post('/items', [WishlistController::class, 'store'])
+            ->middleware(['guest.token:required', 'throttle:api'])
+            ->name('items.store');
+        Route::delete('/items/{productId}', [WishlistController::class, 'destroy'])
+            ->whereNumber('productId')
+            ->middleware(['guest.token:required', 'throttle:api'])
+            ->name('items.destroy');
     });
 
 Route::post('/checkout', [CheckoutController::class, 'store'])

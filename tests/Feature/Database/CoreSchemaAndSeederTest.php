@@ -34,8 +34,8 @@ class CoreSchemaAndSeederTest extends TestCase
         $this->assertDatabaseCount('stores', 1);
         $this->assertDatabaseCount('categories', 5);
         $this->assertDatabaseCount('attributes', 8);
-        $this->assertDatabaseCount('users', 3);
-        $this->assertDatabaseCount('store_members', 1);
+        $this->assertDatabaseCount('users', 5);
+        $this->assertDatabaseCount('store_members', 3);
         $this->assertDatabaseCount('products', 8);
 
         $store = Store::query()->where('is_default', true)->firstOrFail();
@@ -61,15 +61,27 @@ class CoreSchemaAndSeederTest extends TestCase
 
         $store = Store::query()->where('slug', 'toko-utama')->firstOrFail();
         $owner = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
+        $admin = User::query()->where('email', 'admin@icl-commerce.local')->firstOrFail();
+        $staff = User::query()->where('email', 'staff@icl-commerce.local')->firstOrFail();
         $customer = User::query()->where('email', 'pembeli@icl-commerce.local')->firstOrFail();
         $superAdmin = User::query()->where('email', 'superadmin@icl-commerce.local')->firstOrFail();
 
         $this->assertSame(StoreRole::OWNER, $repo->findMemberRole($store->id, $owner->id));
+        $this->assertSame(StoreRole::ADMIN, $repo->findMemberRole($store->id, $admin->id));
+        $this->assertSame(StoreRole::STAFF, $repo->findMemberRole($store->id, $staff->id));
         $this->assertNull($repo->findMemberRole($store->id, $customer->id));
 
         $this->assertTrue(Gate::forUser($owner)->allows('viewAdmin', $store));
         $this->assertTrue(Gate::forUser($owner)->allows('manageCatalog', $store));
         $this->assertTrue(Gate::forUser($owner)->allows('manageMembers', $store));
+
+        $this->assertTrue(Gate::forUser($admin)->allows('viewAdmin', $store));
+        $this->assertTrue(Gate::forUser($admin)->allows('manageOrders', $store));
+        $this->assertFalse(Gate::forUser($admin)->allows('manageMembers', $store));
+
+        $this->assertTrue(Gate::forUser($staff)->allows('viewAdmin', $store));
+        $this->assertTrue(Gate::forUser($staff)->allows('manageOrders', $store));
+        $this->assertFalse(Gate::forUser($staff)->allows('manageMembers', $store));
 
         $this->assertFalse(Gate::forUser($customer)->allows('viewAdmin', $store));
         $this->assertFalse(Gate::forUser($customer)->allows('manageOrders', $store));

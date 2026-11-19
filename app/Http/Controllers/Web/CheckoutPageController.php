@@ -23,6 +23,37 @@ class CheckoutPageController extends Controller
         ]);
     }
 
+    public function guestLookup(Request $request): View
+    {
+        $rawCode = $request->query('code');
+        $initialCode = is_string($rawCode) && preg_match('/^[A-Za-z0-9-]{4,40}$/', trim($rawCode)) === 1
+            ? strtoupper(trim($rawCode))
+            : '';
+
+        return view('storefront.guest-order-lookup', [
+            'lookupProps' => [
+                'initialCode' => $initialCode,
+                'catalogUrl' => route('catalog'),
+                'checkoutUrl' => route('checkout.index'),
+                'loginUrl' => route('login'),
+                'manualTransferBanks' => config('commerce.manual_transfer.bank_accounts', []),
+            ],
+        ]);
+    }
+
+    public function wishlist(Request $request): View
+    {
+        return view('storefront.wishlist', [
+            'wishlistProps' => [
+                'catalogUrl' => route('catalog'),
+                'cartUrl' => route('cart.index'),
+                'checkoutUrl' => route('checkout.index'),
+                'loginUrl' => route('login'),
+                'isAuthenticated' => $request->user() !== null,
+            ],
+        ]);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -58,6 +89,7 @@ class CheckoutPageController extends Controller
             'catalogUrl' => route('catalog'),
             'cartUrl' => route('cart.index'),
             'checkoutUrl' => route('checkout.index'),
+            'guestLookupUrl' => route('orders.guest_lookup'),
             'loginUrl' => route('login'),
             'accountUrl' => route('account'),
             'user' => $user !== null ? [

@@ -650,6 +650,12 @@ select:disabled,
     }
 }
 
+.btn.is-wishlisted {
+    color: var(--icl-deal-red);
+    border-color: #fecaca;
+    background-color: #fff5f5;
+}
+
 .line-clamp-2 {
     display: -webkit-box;
     -webkit-line-clamp: 2;

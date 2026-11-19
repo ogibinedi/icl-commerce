@@ -410,6 +410,8 @@ class HardeningImprovementsTest extends TestCase
         $this->assertDatabaseHas('stores', ['slug' => 'toko-utama']);
         $this->assertDatabaseMissing('users', ['email' => 'superadmin@icl-commerce.local']);
         $this->assertDatabaseMissing('users', ['email' => 'owner@icl-commerce.local']);
+        $this->assertDatabaseMissing('users', ['email' => 'admin@icl-commerce.local']);
+        $this->assertDatabaseMissing('users', ['email' => 'staff@icl-commerce.local']);
         $this->assertDatabaseMissing('users', ['email' => 'pembeli@icl-commerce.local']);
     }
 

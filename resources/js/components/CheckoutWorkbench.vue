@@ -22,6 +22,10 @@ const props = defineProps({
         type: String,
         default: '/checkout',
     },
+    guestLookupUrl: {
+        type: String,
+        default: '/cek-pesanan',
+    },
     loginUrl: {
         type: String,
         default: '/login',
@@ -841,6 +845,12 @@ onMounted(() => {
                                 <i class="fa-regular fa-copy me-1" aria-hidden="true"></i>
                                 {{ copiedGuestToken ? 'Tersalin' : 'Salin Kode' }}
                             </button>
+                            <a
+                                :href="`${guestLookupUrl}?code=${encodeURIComponent(checkoutReceipt.checkout.code)}`"
+                                class="btn btn-sm btn-outline-dark rounded-3"
+                            >
+                                Buka Halaman Cek Pesanan
+                            </a>
                         </div>
                     </div>
 

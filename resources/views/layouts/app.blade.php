@@ -67,6 +67,16 @@
                     </form>
 
                     <nav class="d-flex flex-wrap align-items-center justify-content-end gap-2 order-2 order-lg-3" aria-label="Navigasi Akun dan Keranjang">
+                        <a
+                            href="{{ route('wishlist.index') }}"
+                            class="icl-nav-icon-btn"
+                            aria-label="Buka Wishlist Saya"
+                        >
+                            <i class="fa-regular fa-heart text-primary" aria-hidden="true"></i>
+                            <span class="d-none d-xl-inline">Favorit</span>
+                            <span class="icl-cart-badge tabular-nums" data-wishlist-count>0</span>
+                        </a>
+
                         <button
                             type="button"
                             class="icl-nav-icon-btn"
@@ -156,6 +166,13 @@
                                 </a>
                             @endforeach
                         @endforeach
+                        <a
+                            href="{{ route('orders.guest_lookup') }}"
+                            class="icl-subnav-link {{ request()->routeIs('orders.guest_lookup') ? 'is-active' : '' }}"
+                        >
+                            <i class="fa-solid fa-magnifying-glass-location"></i>
+                            <span>Cek Pesanan</span>
+                        </a>
                     </div>
 
                     <div class="d-none d-lg-flex align-items-center gap-2 small text-secondary text-nowrap">
@@ -242,6 +259,8 @@
                                     <li><a href="{{ route('login') }}" class="text-secondary text-decoration-none">Masuk</a></li>
                                     <li><a href="{{ route('register') }}" class="text-secondary text-decoration-none">Daftar Akun</a></li>
                                 @endauth
+                                <li><a href="{{ route('wishlist.index') }}" class="text-secondary text-decoration-none">Wishlist</a></li>
+                                <li><a href="{{ route('orders.guest_lookup') }}" class="text-secondary text-decoration-none">Cek Pesanan Tamu</a></li>
                                 <li><a href="{{ route('sitemap') }}" class="text-secondary text-decoration-none">Sitemap</a></li>
                             </ul>
                         </div>

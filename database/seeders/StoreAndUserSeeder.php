@@ -65,6 +65,48 @@ class StoreAndUserSeeder extends Seeder
             ],
         );
 
+        $storeAdmin = User::query()->updateOrCreate(
+            ['email' => 'admin@icl-commerce.local'],
+            [
+                'name' => 'Admin Toko Utama',
+                'phone' => '628110000004',
+                'password' => Hash::make('password'),
+            ],
+        );
+        $storeAdmin->forceFill(['email_verified_at' => now()])->save();
+
+        StoreMember::query()->updateOrCreate(
+            [
+                'store_id' => $store->id,
+                'user_id' => $storeAdmin->id,
+            ],
+            [
+                'role' => StoreRole::ADMIN,
+                'is_active' => true,
+            ],
+        );
+
+        $storeStaff = User::query()->updateOrCreate(
+            ['email' => 'staff@icl-commerce.local'],
+            [
+                'name' => 'Staf Toko Utama',
+                'phone' => '628110000005',
+                'password' => Hash::make('password'),
+            ],
+        );
+        $storeStaff->forceFill(['email_verified_at' => now()])->save();
+
+        StoreMember::query()->updateOrCreate(
+            [
+                'store_id' => $store->id,
+                'user_id' => $storeStaff->id,
+            ],
+            [
+                'role' => StoreRole::STAFF,
+                'is_active' => true,
+            ],
+        );
+
         $customer = User::query()->updateOrCreate(
             ['email' => 'pembeli@icl-commerce.local'],
             [

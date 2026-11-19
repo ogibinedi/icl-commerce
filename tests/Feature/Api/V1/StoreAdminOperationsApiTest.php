@@ -55,13 +55,13 @@ class StoreAdminOperationsApiTest extends TestCase
             'Authorization' => 'Bearer '.$staffToken,
         ])->assertStatus(403);
 
-        // Owner lists members
+        // Owner lists members (3 seeded roles + 1 created above = 4)
         $this->app['auth']->forgetGuards();
         $this->getJson("/api/v1/stores/{$store->slug}/admin/members", [
             'Authorization' => 'Bearer '.$ownerToken,
         ])
             ->assertOk()
-            ->assertJsonCount(2, 'data');
+            ->assertJsonCount(4, 'data');
 
         // Unregistered user email rejected cleanly (422)
         $this->postJson("/api/v1/stores/{$store->slug}/admin/members", [

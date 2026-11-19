@@ -6,22 +6,26 @@ import apiClient from './lib/apiClient';
 import { initStorefrontUi } from './lib/storefrontUi';
 import AccountPortal from './components/AccountPortal.vue';
 import CheckoutWorkbench from './components/CheckoutWorkbench.vue';
+import GuestOrderLookup from './components/GuestOrderLookup.vue';
 import ProductDetailWorkbench from './components/ProductDetailWorkbench.vue';
 import StoreMemberManager from './components/StoreMemberManager.vue';
 import StoreOrderManager from './components/StoreOrderManager.vue';
 import StoreProductManager from './components/StoreProductManager.vue';
 import SuperAdminPanel from './components/SuperAdminPanel.vue';
+import WishlistWorkbench from './components/WishlistWorkbench.vue';
 
 window.axios = apiClient;
 
 const islandComponents = {
     'account-portal': AccountPortal,
     'checkout-workbench': CheckoutWorkbench,
+    'guest-order-lookup': GuestOrderLookup,
     'product-detail-workbench': ProductDetailWorkbench,
     'store-member-manager': StoreMemberManager,
     'store-order-manager': StoreOrderManager,
     'store-product-manager': StoreProductManager,
     'super-admin-panel': SuperAdminPanel,
+    'wishlist-workbench': WishlistWorkbench,
 };
 
 document.querySelectorAll('[data-vue-component]').forEach((el) => {

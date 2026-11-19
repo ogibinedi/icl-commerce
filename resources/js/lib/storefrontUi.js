@@ -3,25 +3,15 @@ import apiClient from './apiClient';
 import { formatIdr } from './money';
 
 const WISHLIST_STORAGE_KEY = 'icl_wishlist_preview';
-
 let currentCart = null;
 let cartBusy = false;
+let wishlistedProductIds = new Set();
 
-function readJsonArray(key) {
+function clearLegacyWishlistStorage() {
     try {
-        const raw = window.localStorage.getItem(key);
-        const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? parsed : [];
+        window.localStorage.removeItem(WISHLIST_STORAGE_KEY);
     } catch {
-        return [];
-    }
-}
-
-function writeJsonArray(key, value) {
-    try {
-        window.localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-        // Ignore storage quota / privacy mode failures.
+        // Ignore storage restrictions.
     }
 }
 
@@ -141,16 +131,21 @@ function createCartItemElement(item) {
     return card;
 }
 
-function syncWishlistUi() {
-    const ids = new Set(readJsonArray(WISHLIST_STORAGE_KEY).map(String));
+function setWishlistedIds(ids) {
+    const normalized = Array.isArray(ids)
+        ? ids.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0)
+        : [];
+    wishlistedProductIds = new Set(normalized);
+}
 
+function syncWishlistUi() {
     document.querySelectorAll('[data-wishlist-count]').forEach((el) => {
-        el.textContent = String(ids.size);
+        el.textContent = String(wishlistedProductIds.size);
     });
 
     document.querySelectorAll('[data-wishlist-toggle]').forEach((btn) => {
-        const id = String(btn.dataset.wishlistToggle || '');
-        const active = id !== '' && ids.has(id);
+        const productId = Number(btn.dataset.wishlistToggle || 0);
+        const active = productId > 0 && wishlistedProductIds.has(productId);
         btn.classList.toggle('is-wishlisted', active);
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
 
@@ -162,10 +157,32 @@ function syncWishlistUi() {
     });
 }
 
-function initWishlistPreview() {
-    syncWishlistUi();
+async function fetchLiveWishlist() {
+    try {
+        const res = await apiClient.get('/api/v1/wishlist');
+        const productIds = res.data?.data?.product_ids ?? [];
+        setWishlistedIds(productIds);
+        clearLegacyWishlistStorage();
+        syncWishlistUi();
+    } catch {
+        syncWishlistUi();
+    }
+}
 
-    document.addEventListener('click', (event) => {
+function initWishlistSync() {
+    syncWishlistUi();
+    fetchLiveWishlist();
+
+    window.addEventListener('icl:wishlist-updated', (event) => {
+        if (Array.isArray(event.detail?.product_ids)) {
+            setWishlistedIds(event.detail.product_ids);
+            syncWishlistUi();
+        } else {
+            fetchLiveWishlist();
+        }
+    });
+
+    document.addEventListener('click', async (event) => {
         const btn = event.target.closest('[data-wishlist-toggle]');
         if (!btn) {
             return;
@@ -174,23 +191,32 @@ function initWishlistPreview() {
         event.preventDefault();
         event.stopPropagation();
 
-        const id = String(btn.dataset.wishlistToggle || '');
-        if (!id) {
+        const productId = Number(btn.dataset.wishlistToggle || 0);
+        if (!Number.isInteger(productId) || productId <= 0 || btn.dataset.wishlistBusy === '1') {
             return;
         }
 
-        const list = readJsonArray(WISHLIST_STORAGE_KEY).map(String);
-        const exists = list.includes(id);
-        const next = exists ? list.filter((item) => item !== id) : [...list, id];
-        writeJsonArray(WISHLIST_STORAGE_KEY, next);
-        syncWishlistUi();
+        btn.dataset.wishlistBusy = '1';
 
-        const name = btn.dataset.wishlistName || 'Produk';
-        showStatusToast(
-            exists
-                ? `${name} dihapus dari daftar favorit lokal.`
-                : `${name} disimpan ke daftar favorit lokal.`,
-        );
+        try {
+            const res = await apiClient.post('/api/v1/wishlist/toggle', {
+                product_id: productId,
+            });
+            const data = res.data?.data ?? {};
+            setWishlistedIds(data.product_ids ?? []);
+            syncWishlistUi();
+
+            const name = btn.dataset.wishlistName || 'Produk';
+            showStatusToast(
+                data.wishlisted
+                    ? `${name} disimpan ke wishlist.`
+                    : `${name} dihapus dari wishlist.`,
+            );
+        } catch (err) {
+            showStatusToast(err?.message || 'Gagal memperbarui wishlist.');
+        } finally {
+            delete btn.dataset.wishlistBusy;
+        }
     });
 }
 
@@ -363,7 +389,7 @@ function initNewsletterPreview() {
 }
 
 export function initStorefrontUi() {
-    initWishlistPreview();
+    initWishlistSync();
     initLiveCartDrawer();
     initRailScrollers();
     initNewsletterPreview();

@@ -55,7 +55,7 @@ class SecurityHeaders
 
     private function shouldPreventCaching(Request $request): bool
     {
-        if ($request->is('account', 'account/*', 'admin', 'admin/*', 'stores/*/admin*', 'cart', 'checkout', 'login', 'register')) {
+        if ($request->is('account', 'account/*', 'admin', 'admin/*', 'stores/*/admin*', 'cart', 'checkout', 'cek-pesanan', 'wishlist', 'login', 'register')) {
             return true;
         }
 

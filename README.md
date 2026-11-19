@@ -64,10 +64,12 @@ php artisan serve
 
 ### Akun & Data Seeder Lokal
 
-`DatabaseSeeder` bersifat idempoten dan membuat 1 toko default (`toko-utama`), contoh kategori beserta atribut dinamis (`Kaos & Atasan`, `Laptop & Komputer`), serta 3 akun demo lokal (kata sandi default: `password`):
+`DatabaseSeeder` bersifat idempoten dan membuat 1 toko default (`toko-utama`), contoh kategori beserta atribut dinamis (`Kaos & Atasan`, `Laptop & Komputer`), serta 5 akun demo lokal per level akses (kata sandi default: `password`):
 
 - **Platform Super Admin:** `superadmin@icl-commerce.local`
-- **Pemilik Toko (`toko-utama`):** `owner@icl-commerce.local`
+- **Pemilik Toko (`toko-utama`, `owner`):** `owner@icl-commerce.local`
+- **Admin Toko (`toko-utama`, `admin`):** `admin@icl-commerce.local`
+- **Staf Toko (`toko-utama`, `staff`):** `staff@icl-commerce.local`
 - **Pembeli Demo:** `pembeli@icl-commerce.local`
 
 *(Hanya untuk lingkungan `local`/`testing`; ganti atau nonaktifkan seeder akun demo sebelum menuju produksi).*

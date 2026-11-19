@@ -6,6 +6,11 @@ Semua perubahan penting pada proyek **ICL Commerce** dicatat di dokumen ini. For
 
 ### Added / Changed
 
+- **Akun Dummy Per Level, Halaman Cek Pesanan Tamu & Fitur Wishlist Penuh:**
+  - Menambahkan akun demo `admin@icl-commerce.local` (`StoreRole::ADMIN`) dan `staff@icl-commerce.local` (`StoreRole::STAFF`) pada `StoreAndUserSeeder` (hanya pada env `local`/`testing`) beserta pembaruan `README.md`.
+  - Menambahkan halaman `/cek-pesanan` (`CheckoutPageController::guestLookup`, `GuestOrderLookup.vue`) dan tautan navigasi (header, footer, serta struk checkout) agar guest dapat mengecek hasil checkout/order (`CHK-*`/`ORD-*`) memakai sesi `icl_guest_token` maupun header `X-Guest-Access-Token`, melanjutkan pembayaran Midtrans/manual, membatalkan order pending, mengonfirmasi selesai, dan melacak resi.
+  - Membangun sistem wishlist terhubung database (`create_wishlist_items_table`, `WishlistItem`, `WishlistService`, `WishlistProductResource`, `WishlistController`, endpoint `/api/v1/wishlist*`), penggabungan otomatis wishlist tamu ke akun saat login/register Web & API, sinkronisasi tombol hati di katalog & PDP lewat `storefrontUi.js`, badge header `[data-wishlist-count]`, dan halaman `/wishlist` (`WishlistWorkbench.vue`) lengkap dengan `Cache-Control: no-store, private`.
+
 - **Perbaikan Temuan Audit Storefront, Atomicity `IpShield` & Security Hygiene:**
   - Menghapus generasi rating/ulasan/diskon/harga coret pseudo-random pada `StorefrontShowcase::productCardMeta()`, kode voucher fiktif (`WELCOME20`, `TECHDEAL`), klaim promo `"50%"`/`"Deal Of The Day"` statis, serta testimoni hardcode `'Pembeli Terverifikasi'` dari seluruh tampilan storefront & halaman auth.
   - Mengubah penghitung strike `IpShield::recordStrike()` menjadi atomik berbasis `Cache::add()` + `Cache::increment()`.
