@@ -22,6 +22,7 @@ class UserResource extends JsonResource
             'email' => $this->email,
             'phone' => $this->phone,
             'is_super_admin' => (bool) $this->is_super_admin,
+            'is_active' => (bool) ($this->is_active ?? true),
             'store_memberships' => $this->whenLoaded('storeMemberships', fn () => $this->storeMemberships
                 ->where('is_active', true)
                 ->values()
@@ -31,6 +32,7 @@ class UserResource extends JsonResource
                     'store_slug' => $membership->relationLoaded('store') ? $membership->store?->slug : null,
                     'role' => $membership->role->value,
                 ])),
+            'orders_count' => $this->whenCounted('orders'),
             'created_at' => $this->created_at?->utc()->toIso8601ZuluString(),
         ];
     }

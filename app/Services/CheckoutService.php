@@ -17,7 +17,9 @@ use App\Models\OrderItem;
 use App\Models\OrderItemAddon;
 use App\Models\OrderStatusHistory;
 use App\Models\ProductVariant;
+use App\Models\Shipment;
 use App\Models\StockMovement;
+use App\Models\Store;
 use App\Models\User;
 use App\Repositories\Contracts\CartRepositoryContract;
 use App\Repositories\Contracts\CheckoutRepositoryContract;
@@ -41,6 +43,8 @@ class CheckoutService
         private readonly InventoryRepositoryContract $inventories,
         private readonly CartService $cartService,
         private readonly OrderLifecycleService $orderLifecycle,
+        private readonly ShippingService $shippingService,
+        private readonly OrderNotificationService $notifications,
     ) {}
 
     /**
@@ -58,6 +62,7 @@ class CheckoutService
         $customerSnapshot = $this->buildCustomerSnapshot($payload['customer'] ?? []);
         $addressSnapshot = $this->resolveAddressSnapshot($user, $fulfillmentType, $payload);
         $storeNotes = $this->normalizeStoreNotes($payload['store_notes'] ?? []);
+        $shippingSelections = $this->normalizeShippingSelections($payload['shipping_selections'] ?? []);
 
         $requestHash = $this->computeRequestHash(
             $user,
@@ -67,11 +72,26 @@ class CheckoutService
             isset($payload['address_id']) ? (int) $payload['address_id'] : null,
             $addressSnapshot,
             $storeNotes,
+            $shippingSelections,
         );
 
         $existing = $this->checkouts->findByIdempotencyKey($idempotencyKey);
         if ($existing !== null) {
             return $this->resolveIdempotentReplay($existing, $requestHash);
+        }
+
+        if ($shippingSelections !== []) {
+            if ($fulfillmentType !== FulfillmentType::DELIVERY) {
+                throw ValidationException::withMessages([
+                    'shipping_selections' => ['Pilihan kurir hanya berlaku untuk pengiriman delivery.'],
+                ]);
+            }
+
+            if (trim((string) ($addressSnapshot['destination_code'] ?? '')) === '') {
+                throw ValidationException::withMessages([
+                    'address.destination_code' => ['Kode tujuan pengiriman wajib diisi saat memilih layanan kurir.'],
+                ]);
+            }
         }
 
         $cart = $this->findCartForActor($user, $guestTokenHash);
@@ -80,6 +100,10 @@ class CheckoutService
                 'cart' => ['Keranjang belanja Anda masih kosong.'],
             ]);
         }
+
+        $preResolvedQuotes = $shippingSelections !== []
+            ? $this->preResolveShippingQuotes($cart, (string) ($addressSnapshot['destination_code'] ?? ''), $shippingSelections)
+            : [];
 
         $rawGuestAccessToken = $user === null ? bin2hex(random_bytes(24)) : null;
         $guestAccessTokenHash = $rawGuestAccessToken !== null ? hash('sha256', $rawGuestAccessToken) : null;
@@ -95,7 +119,9 @@ class CheckoutService
                 $fulfillmentType,
                 $customerSnapshot,
                 $addressSnapshot,
-                $storeNotes
+                $storeNotes,
+                $shippingSelections,
+                $preResolvedQuotes
             ): ?Checkout {
                 // Lock the cart row first to serialize concurrent checkouts from the same cart
                 // without acquiring any gap lock on checkouts.idempotency_key.
@@ -122,6 +148,45 @@ class CheckoutService
                 }
 
                 $prepared = $this->validateAndPrepareOrderPlan($items, $fulfillmentType);
+
+                $destinationCode = trim((string) ($addressSnapshot['destination_code'] ?? ''));
+                $storeShipping = [];
+                $checkoutGrandTotal = $prepared['grand_total'];
+
+                if ($shippingSelections !== []) {
+                    if (count($shippingSelections) !== count($prepared['stores'])) {
+                        throw ValidationException::withMessages([
+                            'shipping_selections' => ['Pilihan kurir harus sesuai dengan setiap toko di keranjang.'],
+                        ]);
+                    }
+
+                    foreach ($prepared['stores'] as $storeId => $storePlan) {
+                        if (! isset($shippingSelections[$storeId])) {
+                            throw ValidationException::withMessages([
+                                "shipping_selections.{$storeId}" => ["Pilihan kurir untuk toko {$storePlan['store']->name} belum dipilih."],
+                            ]);
+                        }
+
+                        $weightGrams = max(1, $storePlan['total_weight_grams']);
+                        $cachedQuote = $preResolvedQuotes[$storeId] ?? null;
+
+                        if ($cachedQuote !== null && $cachedQuote['weight_grams'] === $weightGrams) {
+                            $quote = $cachedQuote;
+                        } else {
+                            $selection = $shippingSelections[$storeId];
+                            $quote = $this->shippingService->resolveStoreQuoteForOrder(
+                                store: $storePlan['store'],
+                                destinationCode: $destinationCode,
+                                weightGrams: $weightGrams,
+                                courier: $selection['courier'],
+                                service: $selection['service'],
+                            );
+                        }
+
+                        $storeShipping[$storeId] = $quote;
+                        $checkoutGrandTotal += $quote['cost'];
+                    }
+                }
 
                 // Canonical locking order: strictly variant_id ASC across both main variants & linked addons.
                 foreach ($prepared['required_by_variant'] as $variantId => $qtyNeeded) {
@@ -151,7 +216,7 @@ class CheckoutService
                     'guest_access_token_hash' => $guestAccessTokenHash,
                     'idempotency_key' => $idempotencyKey,
                     'request_hash' => $requestHash,
-                    'grand_total' => $prepared['grand_total'],
+                    'grand_total' => $checkoutGrandTotal,
                     'customer_snapshot' => $customerSnapshot,
                     'address_snapshot' => $addressSnapshot,
                     'expires_at' => $expiresAt,
@@ -160,6 +225,9 @@ class CheckoutService
                 $actorType = $user !== null ? 'customer' : 'guest';
 
                 foreach ($prepared['stores'] as $storeId => $storePlan) {
+                    $quote = $storeShipping[$storeId] ?? null;
+                    $shippingCost = $quote !== null ? $quote['cost'] : 0;
+
                     $order = Order::query()->create([
                         'checkout_id' => $checkout->id,
                         'store_id' => $storeId,
@@ -168,12 +236,22 @@ class CheckoutService
                         'fulfillment_type' => $fulfillmentType,
                         'status' => OrderStatus::PENDING,
                         'subtotal' => $storePlan['subtotal'],
-                        'shipping_cost' => 0,
-                        'total' => $storePlan['subtotal'],
-                        'courier_snapshot' => null,
+                        'shipping_cost' => $shippingCost,
+                        'total' => $storePlan['subtotal'] + $shippingCost,
+                        'courier_snapshot' => $quote,
                         'address_snapshot' => $addressSnapshot,
                         'expires_at' => $expiresAt,
                     ]);
+
+                    if ($quote !== null) {
+                        Shipment::query()->create([
+                            'order_id' => $order->id,
+                            'courier' => $quote['courier'],
+                            'service' => $quote['service'],
+                            'etd_days' => $quote['etd_days'] !== '' ? $quote['etd_days'] : null,
+                            'status' => 'pending',
+                        ]);
+                    }
 
                     OrderStatusHistory::query()->create([
                         'order_id' => $order->id,
@@ -260,8 +338,11 @@ class CheckoutService
             ]);
         }
 
+        $loadedCheckout = $this->checkouts->loadDetails($checkout);
+        $this->notifications->notifyCheckoutCreated($loadedCheckout);
+
         return new CheckoutResult(
-            checkout: $this->checkouts->loadDetails($checkout),
+            checkout: $loadedCheckout,
             replayed: false,
             guestAccessToken: $rawGuestAccessToken,
         );
@@ -281,9 +362,9 @@ class CheckoutService
         return $this->checkouts->loadDetails($checkout);
     }
 
-    public function paginateUserOrders(User $user, int $perPage = 15): LengthAwarePaginator
+    public function paginateUserOrders(User $user, ?OrderStatus $status = null, int $perPage = 15): LengthAwarePaginator
     {
-        return $this->orders->paginateForUser($user->id, min(max($perPage, 1), 50));
+        return $this->orders->paginateForUser($user->id, $status, min(max($perPage, 1), 50));
     }
 
     public function getAuthorizedOrder(
@@ -324,6 +405,27 @@ class CheckoutService
             actorType: $user !== null ? 'customer' : 'guest',
             actorId: $user?->id,
             note: $reason !== null && trim($reason) !== '' ? trim($reason) : 'Pesanan dibatalkan oleh pembeli.',
+        );
+    }
+
+    public function confirmOrderDeliveryByBuyer(
+        string $code,
+        ?User $user,
+        ?string $guestTokenHash,
+        ?string $rawGuestAccessToken,
+    ): Order {
+        $order = $this->getAuthorizedOrder($code, $user, $guestTokenHash, $rawGuestAccessToken);
+
+        if ($order->status !== OrderStatus::SHIPPED) {
+            throw new InvalidStateTransitionException($order->status, OrderStatus::COMPLETED);
+        }
+
+        return $this->orderLifecycle->transition(
+            orderId: $order->id,
+            targetStatus: OrderStatus::COMPLETED,
+            actorType: $user !== null ? 'customer' : 'guest',
+            actorId: $user?->id,
+            note: 'Pesanan dikonfirmasi selesai diterima oleh pembeli.',
         );
     }
 
@@ -420,7 +522,7 @@ class CheckoutService
         $requiredByVariant = [];
         /** @var array<int, string> $skuByVariant */
         $skuByVariant = [];
-        /** @var array<int, array{subtotal: int, reserved_by_variant: array<int, int>, lines: list<array<string, mixed>>}> $stores */
+        /** @var array<int, array{store: Store, subtotal: int, total_weight_grams: int, reserved_by_variant: array<int, int>, lines: list<array<string, mixed>>}> $stores */
         $stores = [];
         $grandTotal = 0;
 
@@ -456,7 +558,9 @@ class CheckoutService
             $storeId = $store->id;
             if (! isset($stores[$storeId])) {
                 $stores[$storeId] = [
+                    'store' => $store,
                     'subtotal' => 0,
+                    'total_weight_grams' => 0,
                     'reserved_by_variant' => [],
                     'lines' => [],
                 ];
@@ -468,9 +572,11 @@ class CheckoutService
 
             $addonLines = [];
             $addonsUnitPrice = 0;
+            $addonsUnitWeight = 0;
 
             foreach ($validatedAddons as $addonOption) {
                 $addonsUnitPrice += $addonOption->price;
+                $addonsUnitWeight += $addonOption->weight_grams;
                 $linkedVariant = $addonOption->linkedVariant;
 
                 if ($addonOption->linked_variant_id !== null) {
@@ -505,6 +611,7 @@ class CheckoutService
             );
 
             $stores[$storeId]['subtotal'] += $lineSubtotal;
+            $stores[$storeId]['total_weight_grams'] += ($chargeableWeight + $addonsUnitWeight) * $item->qty;
             $grandTotal += $lineSubtotal;
 
             $stores[$storeId]['lines'][] = [
@@ -661,9 +768,112 @@ class CheckoutService
     }
 
     /**
+     * @param  array<int|string, mixed>  $rawSelections
+     * @return array<int, array{courier: string, service: string}>
+     */
+    private function normalizeShippingSelections(array $rawSelections): array
+    {
+        $normalized = [];
+
+        foreach ($rawSelections as $storeId => $selection) {
+            if (! is_array($selection)) {
+                continue;
+            }
+
+            $courier = strtolower(trim((string) ($selection['courier'] ?? '')));
+            $service = trim((string) ($selection['service'] ?? ''));
+
+            if ($courier !== '' && $service !== '') {
+                $normalized[(int) $storeId] = [
+                    'courier' => $courier,
+                    'service' => $service,
+                ];
+            }
+        }
+
+        ksort($normalized, SORT_NUMERIC);
+
+        return $normalized;
+    }
+
+    /**
+     * Pre-resolve shipping quotes before entering the stock reservation transaction
+     * so external HTTP calls never happen while holding InnoDB row locks.
+     *
+     * @param  array<int, array{courier: string, service: string}>  $shippingSelections
+     * @return array<int, array{
+     *     courier: string,
+     *     courier_name: string,
+     *     service: string,
+     *     description: string,
+     *     cost: int,
+     *     etd_days: string,
+     *     weight_grams: int,
+     *     origin_destination_code: string,
+     *     destination_code: string
+     * }>
+     */
+    private function preResolveShippingQuotes(
+        Cart $cart,
+        string $destinationCode,
+        array $shippingSelections,
+    ): array {
+        $loadedCart = $this->carts->loadDetails($cart);
+
+        /** @var array<int, array{store: Store, weight_grams: int}> $storeWeights */
+        $storeWeights = [];
+
+        foreach ($loadedCart->items as $item) {
+            $variant = $item->variant;
+            $store = $variant?->product?->store;
+            if ($variant === null || $store === null) {
+                continue;
+            }
+
+            $baseWeight = Money::chargeableWeightGrams(
+                $variant->weight_grams,
+                $variant->length_cm,
+                $variant->width_cm,
+                $variant->height_cm,
+            );
+            $addonsWeight = 0;
+            foreach ($item->addons as $cartAddon) {
+                $addonsWeight += (int) ($cartAddon->addonOption?->weight_grams ?? 0);
+            }
+
+            if (! isset($storeWeights[$store->id])) {
+                $storeWeights[$store->id] = [
+                    'store' => $store,
+                    'weight_grams' => 0,
+                ];
+            }
+
+            $storeWeights[$store->id]['weight_grams'] += ($baseWeight + $addonsWeight) * $item->qty;
+        }
+
+        $quotes = [];
+        foreach ($storeWeights as $storeId => $group) {
+            if (! isset($shippingSelections[$storeId])) {
+                continue;
+            }
+
+            $quotes[$storeId] = $this->shippingService->resolveStoreQuoteForOrder(
+                store: $group['store'],
+                destinationCode: $destinationCode,
+                weightGrams: max(1, $group['weight_grams']),
+                courier: $shippingSelections[$storeId]['courier'],
+                service: $shippingSelections[$storeId]['service'],
+            );
+        }
+
+        return $quotes;
+    }
+
+    /**
      * @param  array{name: string, email: string, phone: string}  $customerSnapshot
      * @param  ?array<string, ?string>  $addressSnapshot
      * @param  array<int, string>  $storeNotes
+     * @param  array<int, array{courier: string, service: string}>  $shippingSelections
      */
     private function computeRequestHash(
         ?User $user,
@@ -673,6 +883,7 @@ class CheckoutService
         ?int $addressId,
         ?array $addressSnapshot,
         array $storeNotes,
+        array $shippingSelections = [],
     ): string {
         $canonical = [
             'actor' => $user !== null ? 'user:'.$user->id : 'guest:'.($guestTokenHash ?? ''),
@@ -681,6 +892,7 @@ class CheckoutService
             'address_id' => $addressId,
             'address' => $addressSnapshot,
             'store_notes' => $storeNotes,
+            'shipping_selections' => $shippingSelections,
         ];
 
         return hash('sha256', (string) json_encode($canonical, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));

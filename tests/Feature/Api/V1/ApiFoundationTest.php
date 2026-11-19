@@ -170,6 +170,11 @@ class ApiFoundationTest extends TestCase
                 private readonly StoreContext $suspendedStore,
             ) {}
 
+            public function findActiveById(int $storeId): ?Store
+            {
+                return null;
+            }
+
             public function findActiveBySlug(string $slug): ?Store
             {
                 return null;

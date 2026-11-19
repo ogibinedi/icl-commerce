@@ -8,6 +8,8 @@ use App\Support\StoreContext;
 
 interface StoreRepositoryContract
 {
+    public function findActiveById(int $storeId): ?Store;
+
     public function findActiveBySlug(string $slug): ?Store;
 
     public function findContextBySlug(string $slug): ?StoreContext;

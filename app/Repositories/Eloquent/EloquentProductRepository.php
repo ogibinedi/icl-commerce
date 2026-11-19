@@ -23,8 +23,9 @@ class EloquentProductRepository implements ProductRepositoryContract
             ->where('store_id', $storeId)
             ->with(['category', 'images', 'variants.inventory']);
 
-        if (isset($filters['search']) && is_string($filters['search']) && $filters['search'] !== '') {
-            $term = '%'.$filters['search'].'%';
+        if (isset($filters['search']) && is_string($filters['search']) && trim($filters['search']) !== '') {
+            $normalized = mb_substr(trim($filters['search']), 0, 120);
+            $term = '%'.addcslashes($normalized, '%_\\').'%';
             $query->where(function (Builder $sub) use ($term): void {
                 $sub->where('name', 'like', $term)
                     ->orWhereHas('variants', fn (Builder $vq) => $vq->where('sku', 'like', $term));
@@ -60,8 +61,9 @@ class EloquentProductRepository implements ProductRepositoryContract
             ->withMin(['variants as min_price' => fn (Builder $vq) => $vq->where('is_active', true)], 'price')
             ->withMax(['variants as max_price' => fn (Builder $vq) => $vq->where('is_active', true)], 'price');
 
-        if (! empty($filters['q'])) {
-            $term = '%'.$filters['q'].'%';
+        if (! empty($filters['q']) && is_string($filters['q']) && trim($filters['q']) !== '') {
+            $normalized = mb_substr(trim($filters['q']), 0, 120);
+            $term = '%'.addcslashes($normalized, '%_\\').'%';
             $query->where(function (Builder $sub) use ($term): void {
                 $sub->where('name', 'like', $term)
                     ->orWhereHas('variants', fn (Builder $vq) => $vq
@@ -231,7 +233,11 @@ class EloquentProductRepository implements ProductRepositoryContract
      */
     private function applyDynamicAttributeFilters(Builder $query, array $attrs): void
     {
-        $codes = array_values(array_filter(array_keys($attrs), fn ($code) => is_string($code) && $code !== ''));
+        $codes = array_slice(
+            array_values(array_filter(array_keys($attrs), fn ($code) => is_string($code) && $code !== '')),
+            0,
+            10,
+        );
         if ($codes === []) {
             return;
         }
@@ -243,16 +249,17 @@ class EloquentProductRepository implements ProductRepositoryContract
             ->get()
             ->keyBy('code');
 
-        foreach ($attrs as $code => $rawValues) {
-            if (! is_string($code) || ! $filterableAttributes->has($code)) {
+        foreach ($codes as $code) {
+            if (! $filterableAttributes->has($code)) {
                 continue;
             }
 
+            $rawValues = $attrs[$code] ?? null;
             /** @var CatalogAttribute $attribute */
             $attribute = $filterableAttributes->get($code);
             $optionCodes = is_array($rawValues)
-                ? $rawValues
-                : array_filter(array_map('trim', explode(',', (string) $rawValues)));
+                ? array_slice(array_filter(array_map(static fn (mixed $v): string => trim((string) $v), $rawValues)), 0, 20)
+                : array_slice(array_filter(array_map('trim', explode(',', (string) $rawValues))), 0, 20);
 
             $optionIds = $attribute->options
                 ->whereIn('code', array_map('strtolower', $optionCodes))

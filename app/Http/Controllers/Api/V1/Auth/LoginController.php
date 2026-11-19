@@ -8,7 +8,9 @@ use App\Http\Requests\Auth\LoginRequest;
 use App\Services\AuthService;
 use App\Services\CartService;
 use App\Support\GuestToken;
+use App\Support\IpShield;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Validation\ValidationException;
 
 class LoginController extends Controller
 {
@@ -17,15 +19,26 @@ class LoginController extends Controller
     public function __construct(
         private readonly AuthService $authService,
         private readonly CartService $cartService,
+        private readonly IpShield $ipShield,
     ) {}
 
     public function __invoke(LoginRequest $request): JsonResponse
     {
         $credentials = $request->validated();
-        $user = $this->authService->verifyCredentials(
-            $credentials['email'],
-            $credentials['password'],
-        );
+
+        try {
+            $user = $this->authService->verifyCredentials(
+                $credentials['email'],
+                $credentials['password'],
+            );
+        } catch (ValidationException $e) {
+            $ip = trim((string) ($request->ip() ?? ''));
+            if ($ip !== '') {
+                $this->ipShield->recordStrike($ip, 'failed_login', 2);
+            }
+
+            throw $e;
+        }
 
         $this->cartService->mergeGuestCartIntoUser($user, GuestToken::hashFromRequest($request));
 

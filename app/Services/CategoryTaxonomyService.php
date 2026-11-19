@@ -7,6 +7,7 @@ use App\Models\AttributeOption;
 use App\Models\CatalogAttribute;
 use App\Models\Category;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -33,13 +34,17 @@ class CategoryTaxonomyService
     {
         $slug = $this->resolveUniqueCategorySlug($data['slug'] ?? $data['name']);
 
-        return DB::transaction(fn (): Category => Category::query()->create([
+        $category = DB::transaction(fn (): Category => Category::query()->create([
             'parent_id' => $data['parent_id'] ?? null,
             'name' => $data['name'],
             'slug' => $slug,
             'is_active' => $data['is_active'] ?? true,
             'sort_order' => $data['sort_order'] ?? 0,
         ]));
+
+        Cache::forget('seo:sitemap:xml:v1');
+
+        return $category;
     }
 
     /**
@@ -69,11 +74,15 @@ class CategoryTaxonomyService
             $data['slug'] = $slug;
         }
 
-        return DB::transaction(function () use ($category, $data): Category {
+        $updated = DB::transaction(function () use ($category, $data): Category {
             $category->fill($data)->save();
 
             return $category->refresh();
         });
+
+        Cache::forget('seo:sitemap:xml:v1');
+
+        return $updated;
     }
 
     /**

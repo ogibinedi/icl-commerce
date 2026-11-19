@@ -10,9 +10,9 @@ Pelacakan status implementasi per fase pengembangan. Setiap fase hanya ditandai 
 | Fase 2 | Katalog Dinamis, Media WebP & SEO Storefront | **Selesai** | Commit `612cbac`, `c7293f4` + Storefront SSR & Admin UI |
 | Fase 3 | Keranjang, Stok Atomik & Checkout (Gerbang Utama) | **Selesai** | Cart/Checkout API, Cart Merge, Add-on Stock Reservation, 7 Tes Konkurensi MariaDB & UI Full-Width |
 | Fase 4 | Pembayaran (Midtrans Snap & Transfer Manual) | **Selesai** | Midtrans Snap + SHA-512 Webhook + Dedup + Transfer Manual Private Disk & Admin Verify |
-| Fase 5 | Ongkir & Pengiriman (RajaOngkir Komerce) | Belum dimulai | - |
-| Fase 6 | Admin Toko, Audit Trail & Notifikasi Queue | Belum dimulai | - |
-| Fase 7 | Pengerasan, Audit Keamanan & Verifikasi Mobile-Ready | Belum dimulai | - |
+| Fase 5 | Ongkir & Pengiriman (`api.co.id` & RajaOngkir Komerce) | **Selesai** | Driver Default `api.co.id` (Cek Ongkir V2 & Wilayah) + Adapter RajaOngkir + Fulfillment Resi + Auto-Complete |
+| Fase 6 | Admin Toko, Customer Portal, RBAC & Notifikasi Queue | **Selesai** | 6A Portal Pelanggan (`/account`, Alamat & Order), 6B Order/Refund/Transfer & Tim Toko, 6C Panel Super Admin (`/admin`) & Email Queue |
+| Fase 7 | Pengerasan, Audit Keamanan & Verifikasi Mobile-Ready | **Selesai** | `IpShield` & `EnforceIpShield` DDoS/Hit Shield, `SecurityHeaders` CSP/`no-store`, CORS/Proxy/Host Lock, Escaping SQL `LIKE`, Zero-`innerHTML` & `urlSafety.js`, E2E Mobile Bearer & Cyber Hardening Tests |
 
 ---
 
@@ -44,17 +44,18 @@ Pelacakan status implementasi per fase pengembangan. Setiap fase hanya ditandai 
 - [x] Webhook Midtrans (`POST /api/v1/webhooks/midtrans`) terverifikasi SHA-512 constant-time, `lockForUpdate()`, dedup `payment_events` (termasuk tes konkurensi paralel), validasi nominal presisi `Money::matchesGatewayAmount()`, serta pengaman late settlement pada pesanan yang sudah kedaluwarsa/dibatalkan.
 - [x] Alur Transfer Bank Manual (validasi biner JPG/PNG/WebP/PDF, simpan bukti ke disk private `local`, transisi `PENDING -> AWAITING_VERIFICATION`, daftar/unduh bukti private & verifikasi approve/reject oleh `owner`/`admin` toko, serta integrasi UI pembayaran pada `CheckoutWorkbench.vue`).
 
-### Fase 5 — Ongkir & Pengiriman (`Belum dimulai`)
+### Fase 5 — Ongkir & Pengiriman (`Selesai`)
 
-- [ ] `ShippingGatewayInterface` (RajaOngkir Komerce API) berbasis `stores.origin_destination_code` dengan cache destinasi/tarif & kalkulasi berat aktual vs volumetrik.
-- [ ] Input resi admin toko (`PACKED -> SHIPPED` yang memotong `qty_on_hand` & `qty_reserved` secara atomik), pelacakan resi, dan job auto-complete `SHIPPED -> COMPLETED`.
+- [x] `ShippingGatewayInterface` dengan adapter default `ApiCoIdGateway` (`api.co.id` lokasi `/courier/v1/locations/*`, Cek Ongkir V2 `/courier/v2/rates`, Wilayah `/regional/indonesia/districts`, tracking `/courier/v1/orders/track/{resi}`, header `x-api-co-id`) dan adapter `RajaOngkirGateway` (swappable via `SHIPPING_GATEWAY`), berbasis `stores.origin_destination_code` dengan Redis/cache TTL hemat kuota & kalkulasi berat aktual vs volumetrik + bobot add-on (`Money::chargeableWeightGrams`), terintegrasi otoritatif di `CheckoutService` dan `CheckoutWorkbench.vue`.
+- [x] Fulfillment admin toko (`GET /api/v1/stores/{store}/admin/orders`, `/pack`, `/ship`, `/sync-tracking`) dengan pengurangan stok `qty_on_hand` & `qty_reserved` atomik pada transisi `PACKED -> SHIPPED`, pelacakan resi pembeli (`GET /api/v1/orders/{code}/tracking`), serta `AutoCompleteDeliveredOrdersJob` + command `commerce:auto-complete-orders` terjadwal per jam (`SHIPPED -> COMPLETED`).
 
-### Fase 6 — Admin Toko, Audit Trail & Notifikasi Queue (`Belum dimulai`)
+### Fase 6 — Admin Toko, Customer Portal, RBAC & Notifikasi Queue (`Selesai`)
 
-- [ ] Dashboard pesanan admin toko terisolasi `StorePolicy` & `store_members`.
-- [ ] Pengelolaan retur/refund, tampilan riwayat `order_status_histories`, serta email konfirmasi dan pembaruan status lewat queue worker.
+- [x] **6A — Portal Pelanggan (`/account`):** Edit profil & ganti kata sandi (`PUT /api/v1/me`, `PUT /api/v1/me/password`), CRUD Buku Alamat (`AddressService`, `/api/v1/me/addresses*` dengan dropdown provinsi/kota/kecamatan & `destination_code`), serta tab Riwayat Pesanan Saya (`AccountPortal.vue` — bayar ulang pending, lacak resi, riwayat status, konfirmasi selesai `POST /api/v1/orders/{code}/complete`).
+- [x] **6B — Backoffice Order, Retur/Refund & Tim Toko:** Dashboard pesanan & pengiriman (`/stores/{store}/admin/orders`, `StoreOrderManager.vue`), verifikasi bukti transfer manual dengan blob preview private disk (`owner`/`admin`), alur retur/refund (`POST .../refund`, pelepasan/restok atomik `order_returned_restock` & sinkronisasi status payment multi-store), audit `status_histories`, serta manajemen anggota/staf toko (`/stores/{store}/admin/members`, `StoreMemberService`, `StoreMemberManager.vue`) yang melindungi pemilik aktif terakhir.
+- [x] **6C — Panel Super Admin & Notifikasi Email Queue:** Migrasi `users.is_active` + middleware `EnsureActiveUser` (`active.user`), panel `/admin` (`SuperAdminPanel.vue`, manajemen Toko/Cabang `/api/v1/admin/stores*`, Manajemen User & suspend `/api/v1/admin/users*`, Kategori & Atribut Global), serta Mailables antrean `OrderCreatedMail`, `OrderPaidMail`, dan `OrderShippedMail` (`ShouldQueue`, `afterCommit()`).
 
-### Fase 7 — Pengerasan, Audit Keamanan & Verifikasi Mobile-Ready (`Belum dimulai`)
+### Fase 7 — Pengerasan, Audit Keamanan & Verifikasi Mobile-Ready (`Selesai`)
 
-- [ ] Review manual seluruh kode bagian kritis (stok, checkout, webhook, otorisasi toko).
-- [ ] Uji beban/konkurensi ulang, simulasi end-to-end klien mobile dengan Bearer Token, backup/log check, `composer audit`, `npm audit`, dan pemindaian rahasia riwayat git.
+- [x] **Audit Modul Kritis & Pengerasan Middleware/Autentikasi:** Audit manual query inventori atomik (`EloquentInventoryRepository`), kepemilikan `address_id` pada `CheckoutService`, sanitasi re-encode WebP (`WebpImageProcessor`) & validasi biner bukti transfer private disk (`PaymentService`), verifikasi SHA-512 constant-time Midtrans + nominal Rupiah + dedup webhook, serta isolasi tenant/role (`ResolveStoreContext`, `EnsureStoreMember`). Penambahan middleware global `SecurityHeaders` (termasuk `Content-Security-Policy` tanpa `'unsafe-inline'`/`'unsafe-eval'` pada `script-src`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, dan `Cache-Control: no-store, private` pada rute sensitif), proteksi DDoS & hit-attack via `IpShield` + `EnforceIpShield` (CIDR blocklist, ban sementara otomatis akibat pelanggaran rate-limit/webhook/brute-force login, pembatasan CIDR webhook Midtrans, multi-layer rate limit user+IP burst cap, rate-limit rute Web `web-public`/`web-search`, cache `/sitemap.xml`, `TrustProxies`/`TrustHosts`, CORS origin eksplisit tanpa `*`), escaping wildcard `LIKE` & validasi tipe di katalog/shipping/webhook, penghapusan sink `innerHTML` di `storefrontUi.js` + guard protokol URL `urlSafety.js` lintas komponen Vue, penjagaan `is_active` pada `ResolveGuestToken`, pencabutan token perangkat lain saat ganti kata sandi di `AuthService::updatePassword()`, dan pembatasan `throttle:auth` pada `PUT /api/v1/me/password`.
+- [x] **Verifikasi End-to-End Klien Mobile, Cyber Hardening, Audit Dependensi & Secret Scan:** Penambahan `tests/Feature/Api/V1/MobileClientEndToEndTest.php` (alur penuh Bearer Token + hardening) dan `tests/Feature/Api/V1/CyberSecurityHardeningTest.php` (CIDR IP blocklist, auto-ban strike hit/webhook/login, anti-spoofing proxy, anti-LIKE DoS/SQLi, validasi input shipping/admin/webhook, strict CSP/CORS/`no-store`, XSS escaping HTML & JSON-LD, cache `/sitemap.xml`), verifikasi 8 tes konkurensi paralel MariaDB (`tests/Concurrency/StockAndCheckoutConcurrencyTest.php`), serta kelulusan `composer audit`, `npm audit --omit=dev`, `npm run build`, `./vendor/bin/pint --test`, dan pemindaian rahasia riwayat git.

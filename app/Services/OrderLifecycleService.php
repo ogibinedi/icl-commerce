@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Exceptions\InvalidStateTransitionException;
 use App\Models\Order;
 use App\Models\OrderStatusHistory;
+use App\Models\Payment;
 use App\Models\StockMovement;
 use App\Repositories\Contracts\InventoryRepositoryContract;
 use App\Repositories\Contracts\OrderRepositoryContract;
@@ -43,6 +45,74 @@ class OrderLifecycleService
         }, 3);
 
         return $this->orders->loadDetails($order);
+    }
+
+    /**
+     * Refund an order cleanly under row lock: releases reserved stock if unshipped,
+     * optionally restocks returned physical inventory if already shipped, and marks
+     * checkout payment refunded once every order in that checkout is refunded.
+     */
+    public function refundOrder(
+        int $orderId,
+        int $adminId,
+        string $reason,
+        bool $restockShippedItems = false,
+    ): Order {
+        $refundedOrder = DB::transaction(function () use ($orderId, $adminId, $reason, $restockShippedItems): Order {
+            $lockedOrder = $this->orders->findByIdForUpdate($orderId);
+            if ($lockedOrder === null) {
+                abort(404, 'Pesanan tidak ditemukan.');
+            }
+
+            $previousStatus = $lockedOrder->status;
+            $lockedOrder->load(['items.addons']);
+
+            $updated = $this->applyLockedTransition(
+                order: $lockedOrder,
+                targetStatus: OrderStatus::REFUNDED,
+                actorType: 'store_admin',
+                actorId: $adminId,
+                note: trim($reason),
+            );
+
+            if ($previousStatus === OrderStatus::SHIPPED && $restockShippedItems) {
+                $qtyByVariant = $this->collectCanonicalVariantQuantities($updated);
+                $now = now();
+
+                foreach ($qtyByVariant as $variantId => $qty) {
+                    $this->inventories->adjustOnHandStock($variantId, $qty);
+
+                    StockMovement::query()->create([
+                        'store_id' => $updated->store_id,
+                        'variant_id' => $variantId,
+                        'order_id' => $updated->id,
+                        'actor_id' => $adminId,
+                        'delta_on_hand' => $qty,
+                        'delta_reserved' => 0,
+                        'reason' => 'order_returned_restock',
+                        'note' => "Pengembalian stok fisik retur pesanan {$updated->code}: ".trim($reason),
+                        'created_at' => $now,
+                    ]);
+                }
+            }
+
+            $hasNonRefundedSibling = Order::query()
+                ->where('checkout_id', $updated->checkout_id)
+                ->where('status', '!=', OrderStatus::REFUNDED->value)
+                ->lockForUpdate()
+                ->exists();
+
+            if (! $hasNonRefundedSibling) {
+                Payment::query()
+                    ->where('checkout_id', $updated->checkout_id)
+                    ->where('status', PaymentStatus::PAID->value)
+                    ->update(['status' => PaymentStatus::REFUNDED->value]);
+            }
+
+            return $updated;
+        }, 3);
+
+        return $this->orders->loadDetails($refundedOrder);
     }
 
     /**

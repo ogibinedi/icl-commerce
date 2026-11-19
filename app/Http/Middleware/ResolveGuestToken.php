@@ -8,6 +8,7 @@ use App\Support\GuestToken;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class ResolveGuestToken
 {
@@ -20,6 +21,10 @@ class ResolveGuestToken
                 $user = $sanctumUser;
                 $request->setUserResolver(static fn () => $sanctumUser);
             }
+        }
+
+        if ($user !== null && ! (bool) ($user->is_active ?? true)) {
+            throw new AccessDeniedHttpException('Akun Anda sedang dinonaktifkan.');
         }
 
         $headerName = (string) config('commerce.guest.token_header', 'X-Guest-Token');

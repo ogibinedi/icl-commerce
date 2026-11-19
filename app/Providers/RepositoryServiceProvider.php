@@ -8,6 +8,7 @@ use App\Repositories\Contracts\InventoryRepositoryContract;
 use App\Repositories\Contracts\OrderRepositoryContract;
 use App\Repositories\Contracts\PaymentRepositoryContract;
 use App\Repositories\Contracts\ProductRepositoryContract;
+use App\Repositories\Contracts\ShipmentRepositoryContract;
 use App\Repositories\Contracts\StoreRepositoryContract;
 use App\Repositories\Eloquent\EloquentCartRepository;
 use App\Repositories\Eloquent\EloquentCheckoutRepository;
@@ -15,6 +16,7 @@ use App\Repositories\Eloquent\EloquentInventoryRepository;
 use App\Repositories\Eloquent\EloquentOrderRepository;
 use App\Repositories\Eloquent\EloquentPaymentRepository;
 use App\Repositories\Eloquent\EloquentProductRepository;
+use App\Repositories\Eloquent\EloquentShipmentRepository;
 use App\Repositories\Eloquent\EloquentStoreRepository;
 use Illuminate\Support\ServiceProvider;
 
@@ -32,5 +34,6 @@ class RepositoryServiceProvider extends ServiceProvider
         $this->app->bind(CheckoutRepositoryContract::class, EloquentCheckoutRepository::class);
         $this->app->bind(OrderRepositoryContract::class, EloquentOrderRepository::class);
         $this->app->bind(PaymentRepositoryContract::class, EloquentPaymentRepository::class);
+        $this->app->bind(ShipmentRepositoryContract::class, EloquentShipmentRepository::class);
     }
 }

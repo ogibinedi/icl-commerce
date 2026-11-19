@@ -23,11 +23,23 @@ class ProductController extends Controller
         $store = StoreContext::fromRequest($request);
         $defaultPerPage = (int) config('commerce.catalog.default_per_page', 20);
         $maxPerPage = (int) config('commerce.catalog.max_per_page', 50);
-        $perPage = max(1, min($request->integer('per_page', $defaultPerPage), $maxPerPage));
+
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:120'],
+            'category_id' => ['nullable', 'integer', 'min:1'],
+            'is_active' => ['nullable', 'boolean'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:'.$maxPerPage],
+        ]);
+
+        $perPage = (int) ($filters['per_page'] ?? $defaultPerPage);
 
         $products = $this->catalogService->listStoreProducts(
             $store->id,
-            $request->only(['search', 'category_id', 'is_active']),
+            [
+                'search' => $filters['search'] ?? null,
+                'category_id' => $filters['category_id'] ?? null,
+                'is_active' => $filters['is_active'] ?? null,
+            ],
             $perPage,
         );
 

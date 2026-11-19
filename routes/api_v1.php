@@ -1,7 +1,10 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Account\AddressController as AccountAddressController;
 use App\Http\Controllers\Api\V1\Admin\AttributeController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
+use App\Http\Controllers\Api\V1\Admin\StoreController as AdminStoreController;
+use App\Http\Controllers\Api\V1\Admin\UserController as AdminUserController;
 use App\Http\Controllers\Api\V1\Auth\LoginController;
 use App\Http\Controllers\Api\V1\Auth\LogoutController;
 use App\Http\Controllers\Api\V1\Auth\MeController;
@@ -14,10 +17,13 @@ use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\Public\CategoryController as PublicCategoryController;
 use App\Http\Controllers\Api\V1\Public\ProductController as PublicProductController;
 use App\Http\Controllers\Api\V1\Public\StoreController as PublicStoreController;
+use App\Http\Controllers\Api\V1\ShippingController;
 use App\Http\Controllers\Api\V1\StoreAdmin\AttributeOptionController as StoreAdminAttributeOptionController;
 use App\Http\Controllers\Api\V1\StoreAdmin\ManualPaymentController as StoreAdminManualPaymentController;
+use App\Http\Controllers\Api\V1\StoreAdmin\OrderShippingController as StoreAdminOrderShippingController;
 use App\Http\Controllers\Api\V1\StoreAdmin\ProductController as StoreAdminProductController;
 use App\Http\Controllers\Api\V1\StoreAdmin\ProductImageController as StoreAdminProductImageController;
+use App\Http\Controllers\Api\V1\StoreAdmin\StoreMemberController as StoreAdminStoreMemberController;
 use App\Http\Controllers\Api\V1\StoreAdmin\VariantStockController as StoreAdminVariantStockController;
 use App\Http\Controllers\Api\V1\Webhook\MidtransWebhookController;
 use Illuminate\Support\Facades\Route;
@@ -49,9 +55,23 @@ Route::prefix('auth')->name('auth.')->group(function (): void {
         ->name('logout');
 });
 
-Route::middleware(['auth:sanctum', 'throttle:api'])->group(function (): void {
+Route::middleware(['auth:sanctum', 'active.user', 'throttle:api'])->group(function (): void {
     Route::get('/me', [MeController::class, 'show'])->name('me.show');
     Route::put('/me', [MeController::class, 'update'])->name('me.update');
+    Route::put('/me/password', [MeController::class, 'updatePassword'])
+        ->middleware('throttle:auth')
+        ->name('me.password.update');
+    Route::get('/me/addresses', [AccountAddressController::class, 'index'])->name('me.addresses.index');
+    Route::post('/me/addresses', [AccountAddressController::class, 'store'])->name('me.addresses.store');
+    Route::patch('/me/addresses/{addressId}', [AccountAddressController::class, 'update'])
+        ->whereNumber('addressId')
+        ->name('me.addresses.update');
+    Route::post('/me/addresses/{addressId}/default', [AccountAddressController::class, 'setDefault'])
+        ->whereNumber('addressId')
+        ->name('me.addresses.default');
+    Route::delete('/me/addresses/{addressId}', [AccountAddressController::class, 'destroy'])
+        ->whereNumber('addressId')
+        ->name('me.addresses.destroy');
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
 });
 
@@ -99,9 +119,22 @@ Route::post('/orders/{code}/cancel', [OrderController::class, 'cancel'])
     ->middleware(['guest.token:optional', 'throttle:api'])
     ->name('orders.cancel');
 
+Route::post('/orders/{code}/complete', [OrderController::class, 'complete'])
+    ->middleware(['guest.token:optional', 'throttle:api'])
+    ->name('orders.complete');
+
+Route::middleware(['guest.token:optional', 'throttle:shipping'])->group(function (): void {
+    Route::get('/shipping/destinations', [ShippingController::class, 'destinations'])->name('shipping.destinations');
+    Route::get('/shipping/locations/provinces', [ShippingController::class, 'provinces'])->name('shipping.locations.provinces');
+    Route::get('/shipping/locations/cities', [ShippingController::class, 'cities'])->name('shipping.locations.cities');
+    Route::get('/shipping/locations/districts', [ShippingController::class, 'districts'])->name('shipping.locations.districts');
+    Route::post('/shipping/rates', [ShippingController::class, 'rates'])->name('shipping.rates');
+    Route::get('/orders/{code}/tracking', [ShippingController::class, 'trackOrder'])->name('orders.tracking');
+});
+
 Route::prefix('admin')
     ->name('admin.')
-    ->middleware(['auth:sanctum', 'super.admin', 'throttle:api'])
+    ->middleware(['auth:sanctum', 'active.user', 'super.admin', 'throttle:api'])
     ->group(function (): void {
         Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
         Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
@@ -110,11 +143,22 @@ Route::prefix('admin')
 
         Route::get('/attributes', [AttributeController::class, 'index'])->name('attributes.index');
         Route::post('/attributes', [AttributeController::class, 'store'])->name('attributes.store');
+
+        Route::get('/stores', [AdminStoreController::class, 'index'])->name('stores.index');
+        Route::post('/stores', [AdminStoreController::class, 'store'])->name('stores.store');
+        Route::patch('/stores/{storeId}', [AdminStoreController::class, 'update'])
+            ->whereNumber('storeId')
+            ->name('stores.update');
+
+        Route::get('/users', [AdminUserController::class, 'index'])->name('users.index');
+        Route::patch('/users/{userId}', [AdminUserController::class, 'update'])
+            ->whereNumber('userId')
+            ->name('users.update');
     });
 
 Route::prefix('stores/{store}/admin')
     ->name('stores.admin.')
-    ->middleware(['auth:sanctum', 'store.context', 'store.member:owner,admin,staff', 'throttle:api'])
+    ->middleware(['auth:sanctum', 'active.user', 'store.context', 'store.member:owner,admin,staff', 'throttle:api'])
     ->group(function (): void {
         Route::get('/products', [StoreAdminProductController::class, 'index'])->name('products.index');
         Route::post('/products', [StoreAdminProductController::class, 'store'])->name('products.store');
@@ -127,11 +171,25 @@ Route::prefix('stores/{store}/admin')
 
         Route::patch('/variants/{variantId}/stock', StoreAdminVariantStockController::class)->name('variants.stock.adjust');
         Route::post('/attributes/{attributeCode}/options', StoreAdminAttributeOptionController::class)->name('attributes.options.store');
+
+        Route::get('/orders', [StoreAdminOrderShippingController::class, 'index'])->name('orders.index');
+        Route::get('/orders/{orderId}', [StoreAdminOrderShippingController::class, 'show'])
+            ->whereNumber('orderId')
+            ->name('orders.show');
+        Route::post('/orders/{orderId}/pack', [StoreAdminOrderShippingController::class, 'pack'])
+            ->whereNumber('orderId')
+            ->name('orders.pack');
+        Route::post('/orders/{orderId}/ship', [StoreAdminOrderShippingController::class, 'ship'])
+            ->whereNumber('orderId')
+            ->name('orders.ship');
+        Route::post('/orders/{orderId}/sync-tracking', [StoreAdminOrderShippingController::class, 'syncTracking'])
+            ->whereNumber('orderId')
+            ->name('orders.sync_tracking');
     });
 
 Route::prefix('stores/{store}/admin')
     ->name('stores.admin.')
-    ->middleware(['auth:sanctum', 'store.context', 'store.member:owner,admin', 'throttle:api'])
+    ->middleware(['auth:sanctum', 'active.user', 'store.context', 'store.member:owner,admin', 'throttle:api'])
     ->group(function (): void {
         Route::get('/payments/manual', [StoreAdminManualPaymentController::class, 'index'])
             ->name('payments.manual.index');
@@ -141,4 +199,18 @@ Route::prefix('stores/{store}/admin')
         Route::post('/payments/{paymentId}/verify', [StoreAdminManualPaymentController::class, 'verify'])
             ->whereNumber('paymentId')
             ->name('payments.manual.verify');
+        Route::post('/orders/{orderId}/refund', [StoreAdminOrderShippingController::class, 'refund'])
+            ->whereNumber('orderId')
+            ->name('orders.refund');
+    });
+
+Route::prefix('stores/{store}/admin')
+    ->name('stores.admin.')
+    ->middleware(['auth:sanctum', 'active.user', 'store.context', 'store.member:owner', 'throttle:api'])
+    ->group(function (): void {
+        Route::get('/members', [StoreAdminStoreMemberController::class, 'index'])->name('members.index');
+        Route::post('/members', [StoreAdminStoreMemberController::class, 'store'])->name('members.store');
+        Route::patch('/members/{memberId}', [StoreAdminStoreMemberController::class, 'update'])
+            ->whereNumber('memberId')
+            ->name('members.update');
     });

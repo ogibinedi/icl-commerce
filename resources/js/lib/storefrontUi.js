@@ -36,13 +36,109 @@ function showStatusToast(message) {
     Toast.getOrCreateInstance(toastEl, { delay: 2800 }).show();
 }
 
-function escapeHtml(text) {
-    return String(text)
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&#039;');
+function createEl(tag, className = '', text = null) {
+    const el = document.createElement(tag);
+    if (className) {
+        el.className = className;
+    }
+    if (text !== null) {
+        el.textContent = String(text);
+    }
+
+    return el;
+}
+
+function createIcon(className) {
+    const icon = createEl('i', className);
+    icon.setAttribute('aria-hidden', 'true');
+
+    return icon;
+}
+
+function createCartItemElement(item) {
+    const itemId = Number(item.id);
+    const currentQty = Math.max(1, Number(item.qty || 1));
+    const availableStock = Number(item.available_stock || 0);
+    const productName = item.product_name || 'Produk';
+
+    const card = createEl('div', 'p-2 p-sm-3 border rounded-3 bg-white');
+    const topRow = createEl('div', 'd-flex align-items-start justify-content-between gap-2');
+    const details = createEl('div', 'icl-wrap-anywhere flex-grow-1');
+
+    const titleLink = createEl('a', 'fw-semibold small text-dark text-decoration-none d-block text-break', productName);
+    titleLink.setAttribute('href', `/products/${encodeURIComponent(item.product_slug || '')}`);
+    details.appendChild(titleLink);
+
+    const skuLine = createEl('div', 'text-secondary text-break', `SKU: ${item.sku || '-'}`);
+    skuLine.style.fontSize = '0.75rem';
+    details.appendChild(skuLine);
+
+    if (Array.isArray(item.addons) && item.addons.length > 0) {
+        const addonsWrap = createEl('div', 'd-flex flex-wrap gap-1 mt-1');
+        item.addons.forEach((addon) => {
+            const badge = createEl(
+                'span',
+                'badge icl-badge-wrap text-bg-light border text-secondary fw-normal',
+                `+${addon.label || ''}`,
+            );
+            badge.style.fontSize = '0.7rem';
+            addonsWrap.appendChild(badge);
+        });
+        details.appendChild(addonsWrap);
+    }
+
+    if (!item.in_stock) {
+        const stockWarn = createEl('div', 'small text-danger fw-semibold mt-1');
+        stockWarn.appendChild(createIcon('fa-solid fa-triangle-exclamation me-1'));
+        stockWarn.appendChild(document.createTextNode(`Stok tersedia: ${availableStock}`));
+        details.appendChild(stockWarn);
+    }
+
+    const removeBtn = createEl('button', 'btn btn-sm btn-outline-secondary border-0 icl-touch-btn flex-shrink-0');
+    removeBtn.type = 'button';
+    removeBtn.dataset.cartRemoveId = String(itemId);
+    removeBtn.setAttribute('aria-label', `Hapus ${productName} dari keranjang`);
+    removeBtn.disabled = cartBusy;
+    removeBtn.appendChild(createIcon('fa-solid fa-trash-can'));
+
+    topRow.append(details, removeBtn);
+
+    const bottomRow = createEl('div', 'd-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top');
+    const qtyGroup = createEl('div', 'btn-group btn-group-sm');
+    qtyGroup.setAttribute('role', 'group');
+    qtyGroup.setAttribute('aria-label', 'Atur jumlah item');
+
+    const decBtn = createEl('button', 'btn btn-outline-secondary px-2');
+    decBtn.type = 'button';
+    decBtn.style.minWidth = '36px';
+    decBtn.style.minHeight = '36px';
+    decBtn.dataset.cartQtyId = String(itemId);
+    decBtn.dataset.cartQtyNext = String(Math.max(0, currentQty - 1));
+    decBtn.setAttribute('aria-label', 'Kurangi jumlah');
+    decBtn.disabled = cartBusy;
+    decBtn.appendChild(createIcon('fa-solid fa-minus'));
+
+    const qtyValue = createEl('span', 'btn btn-light border-top border-bottom px-3 fw-semibold tabular-nums', String(currentQty));
+    qtyValue.style.pointerEvents = 'none';
+
+    const incBtn = createEl('button', 'btn btn-outline-secondary px-2');
+    incBtn.type = 'button';
+    incBtn.style.minWidth = '36px';
+    incBtn.style.minHeight = '36px';
+    incBtn.dataset.cartQtyId = String(itemId);
+    incBtn.dataset.cartQtyNext = String(currentQty + 1);
+    incBtn.setAttribute('aria-label', 'Tambah jumlah');
+    incBtn.disabled = cartBusy || currentQty >= availableStock;
+    incBtn.appendChild(createIcon('fa-solid fa-plus'));
+
+    qtyGroup.append(decBtn, qtyValue, incBtn);
+
+    const subtotal = createEl('div', 'fw-bold text-primary small tabular-nums ms-auto', formatIdr(Number(item.subtotal || 0)));
+    bottomRow.append(qtyGroup, subtotal);
+
+    card.append(topRow, bottomRow);
+
+    return card;
 }
 
 function syncWishlistUi() {
@@ -129,14 +225,14 @@ function renderCartDrawer({ loading = false, error = '', cart = currentCart } = 
 
     if (loading) {
         emptyEl.classList.add('d-none');
-        listEl.innerHTML = '';
+        listEl.replaceChildren();
         summaryEl.classList.add('d-none');
         return;
     }
 
     const items = Array.isArray(cart?.items) ? cart.items : [];
     if (items.length === 0) {
-        listEl.innerHTML = '';
+        listEl.replaceChildren();
         emptyEl.classList.remove('d-none');
         summaryEl.classList.add('d-none');
         return;
@@ -146,80 +242,7 @@ function renderCartDrawer({ loading = false, error = '', cart = currentCart } = 
     summaryEl.classList.remove('d-none');
     subtotalEl.textContent = formatIdr(Number(cart?.subtotal || 0));
 
-    listEl.innerHTML = items
-        .map((item) => {
-            const addonsHtml = Array.isArray(item.addons) && item.addons.length > 0
-                ? `<div class="d-flex flex-wrap gap-1 mt-1">${item.addons
-                    .map(
-                        (addon) =>
-                            `<span class="badge icl-badge-wrap text-bg-light border text-secondary fw-normal" style="font-size: 0.7rem;">+${escapeHtml(addon.label || '')}</span>`,
-                    )
-                    .join('')}</div>`
-                : '';
-
-            const stockWarnHtml = !item.in_stock
-                ? `<div class="small text-danger fw-semibold mt-1"><i class="fa-solid fa-triangle-exclamation me-1" aria-hidden="true"></i>Stok tersedia: ${Number(item.available_stock || 0)}</div>`
-                : '';
-
-            return `
-                <div class="p-2 p-sm-3 border rounded-3 bg-white">
-                    <div class="d-flex align-items-start justify-content-between gap-2">
-                        <div class="icl-wrap-anywhere flex-grow-1">
-                            <a href="/products/${encodeURIComponent(item.product_slug || '')}" class="fw-semibold small text-dark text-decoration-none d-block text-break">
-                                ${escapeHtml(item.product_name || 'Produk')}
-                            </a>
-                            <div class="text-secondary text-break" style="font-size: 0.75rem;">
-                                SKU: ${escapeHtml(item.sku || '-')}
-                            </div>
-                            ${addonsHtml}
-                            ${stockWarnHtml}
-                        </div>
-                        <button
-                            type="button"
-                            class="btn btn-sm btn-outline-secondary border-0 icl-touch-btn flex-shrink-0"
-                            data-cart-remove-id="${Number(item.id)}"
-                            aria-label="Hapus ${escapeHtml(item.product_name || 'item')} dari keranjang"
-                            ${cartBusy ? 'disabled' : ''}
-                        >
-                            <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
-                        </button>
-                    </div>
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2 border-top">
-                        <div class="btn-group btn-group-sm" role="group" aria-label="Atur jumlah item">
-                            <button
-                                type="button"
-                                class="btn btn-outline-secondary px-2"
-                                style="min-width: 36px; min-height: 36px;"
-                                data-cart-qty-id="${Number(item.id)}"
-                                data-cart-qty-next="${Math.max(0, Number(item.qty || 1) - 1)}"
-                                aria-label="Kurangi jumlah"
-                                ${cartBusy ? 'disabled' : ''}
-                            >
-                                <i class="fa-solid fa-minus" aria-hidden="true"></i>
-                            </button>
-                            <span class="btn btn-light border-top border-bottom px-3 fw-semibold tabular-nums" style="pointer-events: none;">
-                                ${Number(item.qty || 1)}
-                            </span>
-                            <button
-                                type="button"
-                                class="btn btn-outline-secondary px-2"
-                                style="min-width: 36px; min-height: 36px;"
-                                data-cart-qty-id="${Number(item.id)}"
-                                data-cart-qty-next="${Number(item.qty || 1) + 1}"
-                                aria-label="Tambah jumlah"
-                                ${cartBusy || Number(item.qty || 1) >= Number(item.available_stock || 0) ? 'disabled' : ''}
-                            >
-                                <i class="fa-solid fa-plus" aria-hidden="true"></i>
-                            </button>
-                        </div>
-                        <div class="fw-bold text-primary small tabular-nums ms-auto">
-                            ${formatIdr(Number(item.subtotal || 0))}
-                        </div>
-                    </div>
-                </div>
-            `;
-        })
-        .join('');
+    listEl.replaceChildren(...items.map(createCartItemElement));
 }
 
 async function fetchLiveCart({ showLoading = false } = {}) {
@@ -241,7 +264,8 @@ async function fetchLiveCart({ showLoading = false } = {}) {
 }
 
 async function mutateCartQty(cartItemId, nextQty) {
-    if (cartBusy) {
+    const safeItemId = Number(cartItemId);
+    if (cartBusy || !Number.isInteger(safeItemId) || safeItemId <= 0) {
         return;
     }
 
@@ -250,8 +274,8 @@ async function mutateCartQty(cartItemId, nextQty) {
 
     try {
         const res = nextQty <= 0
-            ? await apiClient.delete(`/api/v1/cart/items/${cartItemId}`)
-            : await apiClient.patch(`/api/v1/cart/items/${cartItemId}`, { qty: nextQty });
+            ? await apiClient.delete(`/api/v1/cart/items/${safeItemId}`)
+            : await apiClient.patch(`/api/v1/cart/items/${safeItemId}`, { qty: nextQty });
 
         currentCart = res.data?.data ?? null;
         window.dispatchEvent(new CustomEvent('icl:cart-updated', { detail: currentCart }));

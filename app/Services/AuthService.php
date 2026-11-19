@@ -38,6 +38,12 @@ class AuthService
             ]);
         }
 
+        if (! (bool) ($user->is_active ?? true)) {
+            throw ValidationException::withMessages([
+                'email' => ['Akun Anda sedang dinonaktifkan oleh administrator.'],
+            ]);
+        }
+
         return $user;
     }
 
@@ -79,6 +85,28 @@ class AuthService
             ])->save();
 
             return $user->refresh();
+        });
+    }
+
+    public function updatePassword(User $user, string $currentPassword, string $newPassword): void
+    {
+        if (! Hash::check($currentPassword, $user->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => ['Kata sandi saat ini tidak sesuai.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($user, $newPassword): void {
+            $user->forceFill([
+                'password' => $newPassword,
+            ])->save();
+
+            $currentToken = $user->currentAccessToken();
+            $tokenQuery = $user->tokens();
+            if ($currentToken instanceof PersonalAccessToken) {
+                $tokenQuery->whereKeyNot($currentToken->getKey());
+            }
+            $tokenQuery->delete();
         });
     }
 }

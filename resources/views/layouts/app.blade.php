@@ -88,9 +88,15 @@
                                     ->with('store:id,slug,name')
                                     ->first();
                             @endphp
+                            @if (auth()->user()->is_super_admin)
+                                <a href="{{ route('admin.dashboard') }}" class="btn btn-sm btn-outline-dark rounded-3">
+                                    <i class="fa-solid fa-shield-halved me-1" aria-hidden="true"></i>
+                                    <span class="d-none d-sm-inline">Panel Pusat</span>
+                                </a>
+                            @endif
                             @if ($managedMembership?->store)
                                 <a href="{{ route('store.admin.products.index', $managedMembership->store->slug) }}" class="btn btn-sm btn-outline-primary rounded-3">
-                                    <i class="fa-solid fa-sliders me-1"></i>
+                                    <i class="fa-solid fa-sliders me-1" aria-hidden="true"></i>
                                     <span class="d-none d-sm-inline">Kelola Toko</span>
                                 </a>
                             @endif

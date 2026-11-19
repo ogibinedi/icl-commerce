@@ -13,6 +13,6 @@
 
     <div
         data-vue-component="checkout-workbench"
-        data-vue-props='@json($workbenchProps)'
+        data-vue-props="{{ json_encode($workbenchProps) }}"
     ></div>
 @endsection

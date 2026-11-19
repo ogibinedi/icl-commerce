@@ -11,4 +11,12 @@ enum StoreStatus: string
     {
         return $this === self::ACTIVE;
     }
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::ACTIVE => 'Aktif',
+            self::SUSPENDED => 'Dinonaktifkan',
+        };
+    }
 }

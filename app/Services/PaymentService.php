@@ -32,6 +32,7 @@ class PaymentService
         private readonly CheckoutService $checkoutService,
         private readonly OrderLifecycleService $orderLifecycle,
         private readonly PaymentGatewayInterface $gateway,
+        private readonly OrderNotificationService $notifications,
     ) {}
 
     public function initiateMidtransPayment(
@@ -273,13 +274,14 @@ class PaymentService
 
                 foreach ($orders as $order) {
                     if (in_array($order->status, [OrderStatus::PENDING, OrderStatus::AWAITING_VERIFICATION], true)) {
-                        $this->orderLifecycle->transition(
+                        $paidOrder = $this->orderLifecycle->transition(
                             orderId: $order->id,
                             targetStatus: OrderStatus::PAID,
                             actorType: 'payment_webhook',
                             actorId: null,
                             note: "Pembayaran Midtrans terkonfirmasi ({$transactionId}).",
                         );
+                        $this->notifications->notifyOrderPaid($paidOrder);
                     }
                 }
             } elseif (in_array($transactionStatus, ['deny', 'cancel'], true)) {
@@ -636,7 +638,7 @@ class PaymentService
 
                 foreach ($orders as $order) {
                     if ($order->status === OrderStatus::AWAITING_VERIFICATION) {
-                        $this->orderLifecycle->transition(
+                        $paidOrder = $this->orderLifecycle->transition(
                             orderId: $order->id,
                             targetStatus: OrderStatus::PAID,
                             actorType: 'store_admin',
@@ -645,6 +647,7 @@ class PaymentService
                                 ? trim($note)
                                 : 'Transfer bank manual diverifikasi dan disetujui admin.',
                         );
+                        $this->notifications->notifyOrderPaid($paidOrder);
                     }
                 }
             } else {

@@ -2,11 +2,15 @@
 
 use App\Enums\ApiErrorCode;
 use App\Exceptions\DomainException;
+use App\Http\Middleware\EnforceIpShield;
+use App\Http\Middleware\EnsureActiveUser;
 use App\Http\Middleware\EnsureStoreMember;
 use App\Http\Middleware\EnsureSuperAdmin;
 use App\Http\Middleware\ResolveGuestToken;
 use App\Http\Middleware\ResolveStoreContext;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Responses\ApiResponse;
+use App\Support\IpShield;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -28,10 +32,16 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trustHosts(at: static fn (): array => config('commerce.security.trusted_hosts', []));
+        $middleware->append([
+            EnforceIpShield::class,
+            SecurityHeaders::class,
+        ]);
         $middleware->statefulApi();
         $middleware->encryptCookies(except: ['icl_guest_token']);
 
         $middleware->alias([
+            'active.user' => EnsureActiveUser::class,
             'guest.token' => ResolveGuestToken::class,
             'store.context' => ResolveStoreContext::class,
             'store.member' => EnsureStoreMember::class,
@@ -104,6 +114,11 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $exceptions->render(function (ThrottleRequestsException $e, Request $request) use ($isApiRequest) {
+            $ip = trim((string) ($request->ip() ?? ''));
+            if ($ip !== '') {
+                app(IpShield::class)->recordStrike($ip, 'rate_limit_exceeded', 2);
+            }
+
             if (! $isApiRequest($request)) {
                 return null;
             }

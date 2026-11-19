@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import apiClient from '../lib/apiClient';
 import { formatIdr } from '../lib/money';
+import { safeMediaUrl } from '../lib/urlSafety';
 
 const props = defineProps({
     store: {
@@ -963,7 +964,7 @@ onMounted(fetchProducts);
             </div>
             <div class="d-flex flex-wrap gap-2">
                 <div v-for="img in imageTargetProduct.images || []" :key="img.id" class="border rounded p-1 bg-light text-center">
-                    <img :src="img.url_thumb || img.url_original" width="72" height="72" class="rounded d-block mb-1" style="object-fit: cover;" />
+                    <img v-if="safeMediaUrl(img.url_thumb || img.url_original)" :src="safeMediaUrl(img.url_thumb || img.url_original)" width="72" height="72" class="rounded d-block mb-1" style="object-fit: cover;" />
                     <button type="button" class="btn btn-xs btn-link text-danger p-0 small" @click="removeImage(imageTargetProduct.id, img.id)">
                         Hapus
                     </button>

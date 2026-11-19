@@ -11,6 +11,14 @@ use App\Support\StoreContext;
 
 class EloquentStoreRepository implements StoreRepositoryContract
 {
+    public function findActiveById(int $storeId): ?Store
+    {
+        return Store::query()
+            ->where('id', $storeId)
+            ->where('status', StoreStatus::ACTIVE)
+            ->first();
+    }
+
     public function findActiveBySlug(string $slug): ?Store
     {
         return Store::query()

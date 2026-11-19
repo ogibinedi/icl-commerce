@@ -109,6 +109,10 @@ class StoreCheckoutRequest extends FormRequest
             'address.destination_code' => ['nullable', 'string', 'max:64'],
             'store_notes' => ['sometimes', 'array', 'max:20'],
             'store_notes.*' => ['nullable', 'string', 'max:255'],
+            'shipping_selections' => ['sometimes', 'nullable', 'array', 'max:20'],
+            'shipping_selections.*' => ['required', 'array'],
+            'shipping_selections.*.courier' => ['required', 'string', 'max:40'],
+            'shipping_selections.*.service' => ['required', 'string', 'max:80'],
         ];
     }
 

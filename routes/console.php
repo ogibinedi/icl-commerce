@@ -11,3 +11,7 @@ Artisan::command('inspire', function () {
 Schedule::command('commerce:release-expired-reservations')
     ->everyMinute()
     ->withoutOverlapping(5);
+
+Schedule::command('commerce:auto-complete-orders --batch=100')
+    ->hourly()
+    ->withoutOverlapping(30);

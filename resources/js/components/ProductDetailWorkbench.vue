@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import apiClient from '../lib/apiClient';
 import { formatIdr } from '../lib/money';
+import { safeMediaUrl } from '../lib/urlSafety';
 
 const props = defineProps({
     product: {
@@ -302,8 +303,8 @@ async function handleAddToCart() {
                         <i class="fa-solid fa-circle-check me-1"></i>Stok Ready
                     </span>
                     <img
-                        v-if="activeImage"
-                        :src="activeImage.url_medium || activeImage.url_original"
+                        v-if="activeImage && safeMediaUrl(activeImage.url_medium || activeImage.url_original)"
+                        :src="safeMediaUrl(activeImage.url_medium || activeImage.url_original)"
                         :alt="product.name"
                         fetchpriority="high"
                         width="800"
@@ -326,7 +327,8 @@ async function handleAddToCart() {
                         @click="activeImageIndex = idx"
                     >
                         <img
-                            :src="img.url_thumb || img.url_medium || img.url_original"
+                            v-if="safeMediaUrl(img.url_thumb || img.url_medium || img.url_original)"
+                            :src="safeMediaUrl(img.url_thumb || img.url_medium || img.url_original)"
                             :alt="`${product.name} thumbnail ${idx + 1}`"
                             loading="lazy"
                             width="64"
@@ -345,7 +347,7 @@ async function handleAddToCart() {
                     </span>
                     <a
                         v-if="product.store"
-                        :href="`/stores/${product.store.slug}`"
+                        :href="`/stores/${encodeURIComponent(product.store.slug || '')}`"
                         class="badge icl-badge-wrap bg-light text-dark border rounded-pill text-decoration-none px-3 py-2 fw-medium"
                     >
                         <i class="fa-solid fa-store text-primary me-1"></i>

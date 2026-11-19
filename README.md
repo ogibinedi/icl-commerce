@@ -2,7 +2,7 @@
 
 Platform e-commerce modular monolith berbasis **Laravel 13**, **MariaDB**, **Redis**, **Blade SSR + Vue 3**, dan **RESTful API `/api/v1`** (Laravel Sanctum). Dirancang untuk ritel Indonesia (mobile-first, stok atomik anti-overselling, fondasi multi-store sejak hari ke-1, dan skema atribut produk dinamis per kategori).
 
-Status repositori: **private (`proprietary`) selama tahap pengembangan & audit keamanan Fase 1–7**. Rencana rilis open-source menggunakan lisensi permisif (Apache 2.0 atau MIT) setelah Fase 7 selesai.
+Status repositori: **private (`proprietary`) — Fase 1–7 (fondasi, katalog, checkout atomik, pembayaran, ongkir, portal & RBAC, serta security hardening) telah selesai dan terverifikasi**. Rencana rilis open-source menggunakan lisensi permisif (Apache 2.0 atau MIT) saat publikasi resmi.
 
 ---
 
@@ -106,7 +106,7 @@ app/
 ├── Http/
 │   ├── Controllers/Web/     Blade SSR controllers
 │   ├── Controllers/Api/V1/  RESTful API v1 controllers
-│   ├── Middleware/          ResolveGuestToken, ResolveStoreContext, EnsureStoreMember
+│   ├── Middleware/          EnforceIpShield, SecurityHeaders, EnsureActiveUser, ResolveGuestToken, ResolveStoreContext, EnsureStoreMember, EnsureSuperAdmin
 │   ├── Requests/            FormRequest validasi Web & API
 │   ├── Resources/V1/        JsonResource DTO
 │   └── Responses/           ApiResponse helper terstandar
@@ -114,7 +114,7 @@ app/
 ├── Policies/                Otorisasi kepemilikan & isolasi toko
 ├── Repositories/            Contracts (interface) & Eloquent implementations
 ├── Services/                Logika bisnis & transaksi database
-└── Support/                 Money, GuestToken, StoreContext, PhoneNormalizer
+└── Support/                 Money, GuestToken, StoreContext, PhoneNormalizer, IpShield, MediaUrl, WebpImageProcessor
 ```
 
 Lihat [PROGRESS.md](PROGRESS.md) untuk status milestone dan [CHANGELOG.md](CHANGELOG.md) untuk riwayat perubahan.

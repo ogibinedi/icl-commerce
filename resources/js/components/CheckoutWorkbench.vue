@@ -3,6 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import apiClient from '../lib/apiClient';
 import { generateIdempotencyKey } from '../lib/guestToken';
 import { formatIdr } from '../lib/money';
+import { safeHttpUrl, safeMediaUrl } from '../lib/urlSafety';
 
 const props = defineProps({
     mode: {
@@ -74,6 +75,32 @@ const manualForm = reactive({
 const defaultAddress = props.addresses.find((a) => a.is_default) || props.addresses[0] || null;
 const selectedAddressId = ref(defaultAddress ? String(defaultAddress.id) : 'new');
 
+const destinationQuery = ref('');
+const destinationResults = ref([]);
+const selectedDestinationLabel = ref('');
+const isSearchingDestination = ref(false);
+const destinationSearchError = ref('');
+
+const provinces = ref([]);
+const cities = ref([]);
+const districts = ref([]);
+const selectedProvinceCode = ref('');
+const selectedCityCode = ref('');
+const selectedDistrictCode = ref('');
+const isLoadingProvinces = ref(false);
+const isLoadingCities = ref(false);
+const isLoadingDistricts = ref(false);
+const locationLoadError = ref('');
+
+const isLoadingRates = ref(false);
+const shippingRatesError = ref('');
+const shippingStoreQuotes = ref([]);
+const selectedShippingByStore = reactive({});
+
+const trackingByOrderCode = reactive({});
+const trackingLoadingCode = ref('');
+const trackingErrorByOrderCode = reactive({});
+
 const form = reactive({
     fulfillment_type: 'delivery',
     customer: {
@@ -96,7 +123,7 @@ const form = reactive({
 
 // Regenerate Idempotency-Key only when the buyer edits form values, preserving replay safety on retry.
 watch(
-    [() => form.fulfillment_type, () => form.customer, () => form.address, () => form.store_notes, selectedAddressId],
+    [() => form.fulfillment_type, () => form.customer, () => form.address, () => form.store_notes, selectedAddressId, selectedShippingByStore],
     () => {
         if (!isSubmittingCheckout.value) {
             idempotencyKey.value = generateIdempotencyKey('chk');
@@ -126,6 +153,50 @@ const allReceiptOrdersPaid = computed(() => {
     const orders = checkoutReceipt.value?.checkout?.orders;
     return Array.isArray(orders) && orders.length > 0 && orders.every((order) => order.status === 'paid');
 });
+const selectedSavedAddress = computed(
+    () => props.addresses.find((addr) => String(addr.id) === selectedAddressId.value) || null,
+);
+const activeDestinationCode = computed(() => {
+    if (form.fulfillment_type !== 'delivery') {
+        return '';
+    }
+    if (props.user && selectedAddressId.value !== 'new') {
+        return String(selectedSavedAddress.value?.destination_code || '').trim();
+    }
+    return String(form.address.destination_code || '').trim();
+});
+const totalShippingCost = computed(() => {
+    if (form.fulfillment_type !== 'delivery') {
+        return 0;
+    }
+
+    let sum = 0;
+    for (const group of storeGroups.value) {
+        const storeId = String(group.store?.id || '');
+        const selection = selectedShippingByStore[storeId];
+        if (selection && typeof selection.cost === 'number') {
+            sum += selection.cost;
+        }
+    }
+
+    return sum;
+});
+const estimatedGrandTotal = computed(() => Number(cart.value?.subtotal || 0) + totalShippingCost.value);
+
+watch(
+    [() => form.fulfillment_type, selectedAddressId, () => form.address.destination_code],
+    ([fulfillment]) => {
+        if (fulfillment !== 'delivery') {
+            shippingStoreQuotes.value = [];
+            shippingRatesError.value = '';
+            return;
+        }
+
+        if (props.mode === 'checkout' && activeDestinationCode.value !== '' && hasItems.value) {
+            fetchShippingRates();
+        }
+    },
+);
 
 function fieldError(path) {
     const val = fieldErrors.value?.[path];
@@ -143,6 +214,11 @@ async function fetchCart() {
         const res = await apiClient.get('/api/v1/cart');
         cart.value = res.data?.data ?? null;
         broadcastCartUpdate(cart.value);
+        if (props.mode === 'checkout' && activeDestinationCode.value !== '' && Array.isArray(cart.value?.items) && cart.value.items.length > 0) {
+            await fetchShippingRates();
+        } else {
+            shippingStoreQuotes.value = [];
+        }
     } catch (err) {
         loadError.value = err?.message || 'Gagal memuat keranjang belanja.';
     } finally {
@@ -165,6 +241,11 @@ async function updateQty(item, nextQty) {
 
         cart.value = res.data?.data ?? null;
         broadcastCartUpdate(cart.value);
+        if (props.mode === 'checkout' && activeDestinationCode.value !== '' && Array.isArray(cart.value?.items) && cart.value.items.length > 0) {
+            await fetchShippingRates();
+        } else {
+            shippingStoreQuotes.value = [];
+        }
     } catch (err) {
         actionError.value = err?.message || 'Gagal memperbarui jumlah item.';
     } finally {
@@ -183,6 +264,11 @@ async function clearCart() {
         const res = await apiClient.delete('/api/v1/cart');
         cart.value = res.data?.data ?? null;
         broadcastCartUpdate(cart.value);
+        if (props.mode === 'checkout' && activeDestinationCode.value !== '' && Array.isArray(cart.value?.items) && cart.value.items.length > 0) {
+            await fetchShippingRates();
+        } else {
+            shippingStoreQuotes.value = [];
+        }
     } catch (err) {
         actionError.value = err?.message || 'Gagal mengosongkan keranjang.';
     } finally {
@@ -223,6 +309,25 @@ async function submitCheckout() {
                 postal_code: form.address.postal_code,
                 destination_code: form.address.destination_code || null,
             };
+        }
+
+        const shippingSelections = {};
+        let hasCompleteSelection = storeGroups.value.length > 0;
+        for (const group of storeGroups.value) {
+            const storeId = String(group.store?.id || '');
+            const selected = selectedShippingByStore[storeId];
+            if (!selected?.courier || !selected?.service) {
+                hasCompleteSelection = false;
+                break;
+            }
+            shippingSelections[storeId] = {
+                courier: selected.courier,
+                service: selected.service,
+            };
+        }
+
+        if (hasCompleteSelection && activeDestinationCode.value !== '') {
+            payload.shipping_selections = shippingSelections;
         }
     }
 
@@ -356,6 +461,221 @@ async function refreshCheckoutStatus() {
     }
 }
 
+async function searchDestinations() {
+    const query = destinationQuery.value.trim();
+    if (query.length < 2 || isSearchingDestination.value) {
+        destinationSearchError.value = query.length > 0 && query.length < 2 ? 'Masukkan minimal 2 karakter kota atau kecamatan.' : '';
+        return;
+    }
+
+    isSearchingDestination.value = true;
+    destinationSearchError.value = '';
+
+    try {
+        const res = await apiClient.get('/api/v1/shipping/destinations', {
+            params: { q: query, limit: 8 },
+        });
+        destinationResults.value = Array.isArray(res.data?.data?.destinations)
+            ? res.data.data.destinations
+            : [];
+    } catch (err) {
+        destinationSearchError.value = err?.message || 'Gagal mencari daftar tujuan pengiriman.';
+        destinationResults.value = [];
+    } finally {
+        isSearchingDestination.value = false;
+    }
+}
+
+function chooseDestination(dest) {
+    form.address.destination_code = String(dest.id || '');
+    selectedDestinationLabel.value = String(dest.label || '');
+    if (dest.province_name) {
+        form.address.province = dest.province_name;
+    }
+    if (dest.city_name) {
+        form.address.city = dest.city_name;
+    }
+    if (dest.district_name) {
+        form.address.district = dest.district_name;
+    }
+    if (dest.zip_code) {
+        form.address.postal_code = dest.zip_code;
+    }
+    destinationResults.value = [];
+    fetchShippingRates();
+}
+
+function clearChosenDestination() {
+    form.address.destination_code = '';
+    selectedDestinationLabel.value = '';
+    selectedDistrictCode.value = '';
+    shippingStoreQuotes.value = [];
+    for (const key of Object.keys(selectedShippingByStore)) {
+        delete selectedShippingByStore[key];
+    }
+}
+
+async function fetchLocationProvinces() {
+    if (isLoadingProvinces.value) {
+        return;
+    }
+
+    isLoadingProvinces.value = true;
+    locationLoadError.value = '';
+
+    try {
+        const res = await apiClient.get('/api/v1/shipping/locations/provinces');
+        provinces.value = Array.isArray(res.data?.data?.provinces) ? res.data.data.provinces : [];
+    } catch (err) {
+        provinces.value = [];
+        locationLoadError.value = err?.message || '';
+    } finally {
+        isLoadingProvinces.value = false;
+    }
+}
+
+async function handleProvinceChange() {
+    selectedCityCode.value = '';
+    selectedDistrictCode.value = '';
+    cities.value = [];
+    districts.value = [];
+    clearChosenDestination();
+
+    const province = provinces.value.find((p) => p.code === selectedProvinceCode.value);
+    if (!province) {
+        form.address.province = '';
+        form.address.city = '';
+        form.address.district = '';
+        return;
+    }
+
+    form.address.province = province.name;
+    form.address.city = '';
+    form.address.district = '';
+    isLoadingCities.value = true;
+    locationLoadError.value = '';
+
+    try {
+        const res = await apiClient.get('/api/v1/shipping/locations/cities', {
+            params: { province_code: province.code },
+        });
+        cities.value = Array.isArray(res.data?.data?.cities) ? res.data.data.cities : [];
+    } catch (err) {
+        locationLoadError.value = err?.message || 'Gagal memuat daftar kota/kabupaten.';
+    } finally {
+        isLoadingCities.value = false;
+    }
+}
+
+async function handleCityChange() {
+    selectedDistrictCode.value = '';
+    districts.value = [];
+    clearChosenDestination();
+
+    const city = cities.value.find((c) => c.code === selectedCityCode.value);
+    if (!city) {
+        form.address.city = '';
+        form.address.district = '';
+        return;
+    }
+
+    form.address.city = city.name;
+    form.address.district = '';
+    isLoadingDistricts.value = true;
+    locationLoadError.value = '';
+
+    try {
+        const res = await apiClient.get('/api/v1/shipping/locations/districts', {
+            params: { city_code: city.code },
+        });
+        districts.value = Array.isArray(res.data?.data?.districts) ? res.data.data.districts : [];
+    } catch (err) {
+        locationLoadError.value = err?.message || 'Gagal memuat daftar kecamatan.';
+    } finally {
+        isLoadingDistricts.value = false;
+    }
+}
+
+function handleDistrictChange() {
+    const district = districts.value.find((d) => d.code === selectedDistrictCode.value);
+    if (!district) {
+        clearChosenDestination();
+        form.address.district = '';
+        return;
+    }
+
+    form.address.district = district.name;
+    form.address.destination_code = district.code;
+    selectedDestinationLabel.value = [district.name, form.address.city, form.address.province]
+        .filter((part) => Boolean(part))
+        .join(', ');
+    fetchShippingRates();
+}
+
+async function fetchShippingRates() {
+    const destCode = activeDestinationCode.value;
+    if (!destCode || !hasItems.value || form.fulfillment_type !== 'delivery') {
+        shippingStoreQuotes.value = [];
+        return;
+    }
+
+    isLoadingRates.value = true;
+    shippingRatesError.value = '';
+
+    try {
+        const res = await apiClient.post('/api/v1/shipping/rates', {
+            destination_code: destCode,
+        });
+        const stores = Array.isArray(res.data?.data?.stores) ? res.data.data.stores : [];
+        shippingStoreQuotes.value = stores;
+
+        for (const storeQuote of stores) {
+            const storeKey = String(storeQuote.store_id);
+            const options = Array.isArray(storeQuote.options) ? storeQuote.options : [];
+            const current = selectedShippingByStore[storeKey];
+            const stillValid = current && options.find(
+                (opt) => opt.courier === current.courier && opt.service === current.service,
+            );
+            if (stillValid) {
+                selectedShippingByStore[storeKey] = stillValid;
+            } else if (options.length > 0) {
+                selectedShippingByStore[storeKey] = options[0];
+            } else {
+                delete selectedShippingByStore[storeKey];
+            }
+        }
+    } catch (err) {
+        shippingRatesError.value = err?.message || 'Gagal menghitung ongkos kirim.';
+        shippingStoreQuotes.value = [];
+    } finally {
+        isLoadingRates.value = false;
+    }
+}
+
+function selectCourierOption(storeId, option) {
+    selectedShippingByStore[String(storeId)] = option;
+}
+
+async function fetchOrderTracking(orderCode) {
+    if (!orderCode || trackingLoadingCode.value === orderCode) {
+        return;
+    }
+
+    trackingLoadingCode.value = orderCode;
+    trackingErrorByOrderCode[orderCode] = '';
+
+    try {
+        const res = await apiClient.get(`/api/v1/orders/${encodeURIComponent(orderCode)}/tracking`, {
+            headers: buildReceiptHeaders(),
+        });
+        trackingByOrderCode[orderCode] = res.data?.data ?? null;
+    } catch (err) {
+        trackingErrorByOrderCode[orderCode] = err?.message || 'Gagal memuat status pelacakan pengiriman.';
+    } finally {
+        trackingLoadingCode.value = '';
+    }
+}
+
 async function cancelOrder(order) {
     if (cancellingOrderCode.value !== '' || order.status !== 'pending') {
         return;
@@ -423,6 +743,9 @@ function formatDateTime(iso) {
 
 onMounted(() => {
     fetchCart();
+    if (props.mode === 'checkout') {
+        fetchLocationProvinces();
+    }
 });
 </script>
 
@@ -572,6 +895,50 @@ onMounted(() => {
                             </div>
                         </div>
 
+                        <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 pt-2 small text-secondary">
+                            <span class="icl-wrap-anywhere">
+                                Ongkir
+                                <template v-if="order.courier_snapshot?.courier">
+                                    ({{ String(order.courier_snapshot.courier).toUpperCase() }} {{ order.courier_snapshot.service }})
+                                </template>
+                            </span>
+                            <span class="tabular-nums text-dark ms-auto">{{ formatIdr(order.shipping_cost || 0) }}</span>
+                        </div>
+
+                        <div v-if="order.shipment?.tracking_number" class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 mt-2 border-top small">
+                            <div class="icl-wrap-anywhere">
+                                <span class="text-secondary">No. Resi: </span>
+                                <strong class="text-dark tabular-nums">{{ order.shipment.tracking_number }}</strong>
+                                <span v-if="order.shipment.status" class="badge bg-light text-secondary border ms-1">{{ order.shipment.status }}</span>
+                            </div>
+                            <button
+                                type="button"
+                                class="btn btn-sm btn-outline-primary rounded-3"
+                                :disabled="trackingLoadingCode === order.code"
+                                @click="fetchOrderTracking(order.code)"
+                            >
+                                {{ trackingLoadingCode === order.code ? 'Melacak...' : 'Lacak Resi' }}
+                            </button>
+                        </div>
+
+                        <div v-if="trackingErrorByOrderCode[order.code]" class="alert alert-warning small py-2 px-3 rounded-3 mt-2 mb-0">
+                            {{ trackingErrorByOrderCode[order.code] }}
+                        </div>
+
+                        <div v-if="trackingByOrderCode[order.code]?.tracking" class="mt-2 p-2 bg-light border rounded-3 small">
+                            <div class="fw-semibold text-dark mb-1">
+                                Status Pengiriman: {{ trackingByOrderCode[order.code].tracking.status }}
+                            </div>
+                            <div
+                                v-for="(item, idx) in trackingByOrderCode[order.code].tracking.manifests || []"
+                                :key="idx"
+                                class="text-secondary py-1 border-top border-light-subtle icl-wrap-anywhere"
+                            >
+                                <span class="tabular-nums">{{ item.manifest_date }} {{ item.manifest_time }}</span>
+                                <span v-if="item.city_name"> ({{ item.city_name }})</span>: {{ item.manifest_description }}
+                            </div>
+                        </div>
+
                         <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 pt-2 fw-bold">
                             <span>Total Toko</span>
                             <span class="text-primary tabular-nums ms-auto">{{ formatIdr(order.total) }}</span>
@@ -645,12 +1012,12 @@ onMounted(() => {
                                 Bayar instan dengan Virtual Account, QRIS, e-wallet, atau kartu melalui sesi pembayaran Midtrans Snap.
                             </p>
 
-                            <div v-if="midtransPayment && midtransPayment.redirect_url" class="border rounded-3 p-3 bg-light-subtle mb-3">
+                            <div v-if="midtransPayment && safeHttpUrl(midtransPayment.redirect_url)" class="border rounded-3 p-3 bg-light-subtle mb-3">
                                 <div class="small text-secondary mb-1">ID Transaksi Gateway</div>
                                 <div class="small fw-semibold text-dark tabular-nums text-break mb-2">{{ midtransPayment.external_order_id }}</div>
                                 <div class="d-grid gap-2">
                                     <a
-                                        :href="midtransPayment.redirect_url"
+                                        :href="safeHttpUrl(midtransPayment.redirect_url)"
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         class="btn btn-primary rounded-3 py-2 fw-semibold"
@@ -804,8 +1171,8 @@ onMounted(() => {
                     >
                         <div class="d-flex align-items-start gap-3 flex-grow-1 min-w-0">
                             <img
-                                v-if="item.thumbnail_url"
-                                :src="item.thumbnail_url"
+                                v-if="safeMediaUrl(item.thumbnail_url)"
+                                :src="safeMediaUrl(item.thumbnail_url)"
                                 :alt="item.product_name"
                                 width="72"
                                 height="72"
@@ -821,7 +1188,7 @@ onMounted(() => {
                             </div>
 
                             <div class="icl-wrap-anywhere flex-grow-1">
-                                <a :href="`/products/${item.product_slug}`" class="fw-semibold text-dark text-decoration-none d-block text-break">
+                                <a :href="`/products/${encodeURIComponent(item.product_slug || '')}`" class="fw-semibold text-dark text-decoration-none d-block text-break">
                                     {{ item.product_name }}
                                 </a>
                                 <div class="small text-secondary tabular-nums text-break">
@@ -1043,6 +1410,123 @@ onMounted(() => {
                         </div>
 
                         <div v-if="selectedAddressId === 'new'" class="row g-3">
+                            <div v-if="provinces.length > 0" class="col-12">
+                                <div class="small fw-semibold mb-2">
+                                    Pilih Kecamatan Tujuan (Cek Ongkir Otomatis)
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-12 col-md-4">
+                                        <label for="chkLocationProvince" class="form-label small text-secondary mb-1">Provinsi</label>
+                                        <select
+                                            id="chkLocationProvince"
+                                            v-model="selectedProvinceCode"
+                                            class="form-select form-select-sm"
+                                            @change="handleProvinceChange"
+                                        >
+                                            <option value="">-- Pilih Provinsi --</option>
+                                            <option v-for="prov in provinces" :key="prov.code" :value="prov.code">
+                                                {{ prov.name }}
+                                            </option>
+                                        </select>
+                                    </div>
+                                    <div class="col-12 col-md-4">
+                                        <label for="chkLocationCity" class="form-label small text-secondary mb-1">Kota / Kabupaten</label>
+                                        <select
+                                            id="chkLocationCity"
+                                            v-model="selectedCityCode"
+                                            class="form-select form-select-sm"
+                                            :disabled="!selectedProvinceCode || isLoadingCities"
+                                            @change="handleCityChange"
+                                        >
+                                            <option value="">
+                                                {{ isLoadingCities ? 'Memuat kota...' : '-- Pilih Kota/Kabupaten --' }}
+                                            </option>
+                                            <option v-for="city in cities" :key="city.code" :value="city.code">
+                                                {{ city.name }}
+                                            </option>
+                                        </select>
+                                    </div>
+                                    <div class="col-12 col-md-4">
+                                        <label for="chkLocationDistrict" class="form-label small text-secondary mb-1">Kecamatan</label>
+                                        <select
+                                            id="chkLocationDistrict"
+                                            v-model="selectedDistrictCode"
+                                            class="form-select form-select-sm"
+                                            :disabled="!selectedCityCode || isLoadingDistricts"
+                                            @change="handleDistrictChange"
+                                        >
+                                            <option value="">
+                                                {{ isLoadingDistricts ? 'Memuat kecamatan...' : '-- Pilih Kecamatan --' }}
+                                            </option>
+                                            <option v-for="dist in districts" :key="dist.code" :value="dist.code">
+                                                {{ dist.name }}
+                                            </option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div v-if="locationLoadError" class="small text-warning-emphasis mt-1">
+                                    {{ locationLoadError }}
+                                </div>
+                            </div>
+
+                            <div v-else class="col-12">
+                                <label for="chkDestinationSearch" class="form-label small fw-semibold">
+                                    Cari Kecamatan / Kota Tujuan (Untuk Cek Ongkir)
+                                </label>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <input
+                                        id="chkDestinationSearch"
+                                        v-model="destinationQuery"
+                                        type="search"
+                                        class="form-control flex-grow-1"
+                                        style="min-width: 180px;"
+                                        placeholder="Contoh: Bandung, Coblong, atau Menteng"
+                                        @keydown.enter.prevent="searchDestinations"
+                                    />
+                                    <button
+                                        type="button"
+                                        class="btn btn-outline-primary rounded-3 flex-shrink-0"
+                                        :disabled="isSearchingDestination"
+                                        @click="searchDestinations"
+                                    >
+                                        <span v-if="isSearchingDestination" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                                        Cari Tujuan
+                                    </button>
+                                </div>
+                                <div v-if="destinationSearchError" class="small text-warning-emphasis mt-1">
+                                    {{ destinationSearchError }}
+                                </div>
+
+                                <div v-if="destinationResults.length > 0" class="list-group mt-2 border rounded-3 overflow-hidden">
+                                    <button
+                                        v-for="dest in destinationResults"
+                                        :key="dest.id"
+                                        type="button"
+                                        class="list-group-item list-group-item-action small text-start icl-wrap-anywhere"
+                                        @click="chooseDestination(dest)"
+                                    >
+                                        <div class="fw-semibold text-dark">{{ dest.label }}</div>
+                                        <div class="text-secondary tabular-nums" style="font-size: 0.78rem;">
+                                            Kode Tujuan: {{ dest.id }}
+                                            <span v-if="dest.zip_code"> &bull; Kode Pos {{ dest.zip_code }}</span>
+                                        </div>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div v-if="form.address.destination_code" class="col-12">
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 bg-success-subtle border border-success rounded-3 small">
+                                    <div class="icl-wrap-anywhere text-dark">
+                                        <strong>Tujuan Terpilih:</strong>
+                                        {{ selectedDestinationLabel || `${form.address.district ? form.address.district + ', ' : ''}${form.address.city}, ${form.address.province}` }}
+                                        <span class="tabular-nums text-secondary">(#{{ form.address.destination_code }})</span>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-3" @click="clearChosenDestination">
+                                        Reset Tujuan
+                                    </button>
+                                </div>
+                            </div>
+
                             <div class="col-12 col-md-6">
                                 <label for="chkRecipientName" class="form-label small fw-semibold">Nama Penerima</label>
                                 <input
@@ -1138,6 +1622,74 @@ onMounted(() => {
                                 <div v-if="fieldError('address.postal_code')" class="invalid-feedback">{{ fieldError('address.postal_code') }}</div>
                             </div>
                         </div>
+
+                        <div v-if="user && selectedAddressId !== 'new' && !activeDestinationCode" class="alert alert-secondary small py-2 px-3 rounded-3 mt-3 mb-0">
+                            Alamat tersimpan ini belum memiliki kode tujuan kurir. Pilih "Gunakan Alamat Pengiriman Baru" jika ingin menghitung ongkir otomatis.
+                        </div>
+
+                        <div v-if="activeDestinationCode !== ''" class="mt-3 pt-3 border-top">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                <h3 class="h6 fw-bold mb-0">Pilih Layanan Kurir Pengiriman</h3>
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-secondary rounded-3"
+                                    :disabled="isLoadingRates"
+                                    @click="fetchShippingRates"
+                                >
+                                    <span v-if="isLoadingRates" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                                    Perbarui Ongkir
+                                </button>
+                            </div>
+
+                            <div v-if="shippingRatesError" class="alert alert-warning small py-2 px-3 rounded-3 mb-2">
+                                {{ shippingRatesError }}
+                            </div>
+
+                            <div v-else-if="isLoadingRates" class="small text-secondary py-2">
+                                Menghitung tarif pengiriman dari kurir...
+                            </div>
+
+                            <div v-for="storeQuote in shippingStoreQuotes" :key="storeQuote.store_id" class="border rounded-3 p-3 mb-2 bg-light-subtle">
+                                <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2 small">
+                                    <strong class="text-dark icl-wrap-anywhere">{{ storeQuote.store_name }}</strong>
+                                    <span class="text-secondary tabular-nums ms-auto">Berat Kirim: {{ storeQuote.total_weight_grams }} g</span>
+                                </div>
+
+                                <div v-if="!storeQuote.options || storeQuote.options.length === 0" class="small text-secondary">
+                                    Tidak ada layanan kurir tersedia untuk tujuan ini.
+                                </div>
+
+                                <div v-else class="d-flex flex-column gap-2">
+                                    <label
+                                        v-for="opt in storeQuote.options"
+                                        :key="`${opt.courier}-${opt.service}`"
+                                        :for="`courier-${storeQuote.store_id}-${opt.courier}-${opt.service}`"
+                                        class="border rounded-3 p-2 bg-white d-flex flex-wrap align-items-center justify-content-between gap-2 small"
+                                        :class="selectedShippingByStore[String(storeQuote.store_id)]?.courier === opt.courier && selectedShippingByStore[String(storeQuote.store_id)]?.service === opt.service ? 'border-primary bg-success-subtle' : ''"
+                                        style="cursor: pointer;"
+                                    >
+                                        <span class="d-flex align-items-start gap-2 icl-wrap-anywhere">
+                                            <input
+                                                :id="`courier-${storeQuote.store_id}-${opt.courier}-${opt.service}`"
+                                                type="radio"
+                                                :name="`courier-store-${storeQuote.store_id}`"
+                                                class="form-check-input mt-1 flex-shrink-0"
+                                                :checked="selectedShippingByStore[String(storeQuote.store_id)]?.courier === opt.courier && selectedShippingByStore[String(storeQuote.store_id)]?.service === opt.service"
+                                                @change="selectCourierOption(storeQuote.store_id, opt)"
+                                            />
+                                            <span>
+                                                <strong class="text-dark">{{ opt.courier.toUpperCase() }} {{ opt.service }}</strong>
+                                                <span v-if="opt.description" class="text-secondary"> - {{ opt.description }}</span>
+                                                <span v-if="opt.etd_days" class="d-block text-secondary tabular-nums" style="font-size: 0.78rem;">
+                                                    Estimasi {{ opt.etd_days }} hari
+                                                </span>
+                                            </span>
+                                        </span>
+                                        <strong class="text-primary tabular-nums ms-auto flex-shrink-0">{{ formatIdr(opt.cost) }}</strong>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -1206,12 +1758,16 @@ onMounted(() => {
                         <span class="tabular-nums text-dark fw-medium ms-auto">{{ formatIdr(cart.subtotal) }}</span>
                     </div>
                     <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 small text-secondary mb-3 pb-3 border-bottom">
-                        <span>Estimasi Ongkir</span>
-                        <span class="tabular-nums ms-auto">Rp 0 (Fase 5)</span>
+                        <span>Ongkos Kirim</span>
+                        <span class="tabular-nums text-dark ms-auto">
+                            <template v-if="form.fulfillment_type === 'pickup'">Rp 0 (Ambil di Toko)</template>
+                            <template v-else-if="totalShippingCost > 0">{{ formatIdr(totalShippingCost) }}</template>
+                            <template v-else>Belum dipilih</template>
+                        </span>
                     </div>
                     <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-3">
                         <span class="fw-bold">Total Pembayaran</span>
-                        <strong class="fs-5 text-primary tabular-nums ms-auto">{{ formatIdr(cart.subtotal) }}</strong>
+                        <strong class="fs-5 text-primary tabular-nums ms-auto">{{ formatIdr(estimatedGrandTotal) }}</strong>
                     </div>
 
                     <button

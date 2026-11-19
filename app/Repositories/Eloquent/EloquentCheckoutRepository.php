@@ -28,6 +28,7 @@ class EloquentCheckoutRepository implements CheckoutRepositoryContract
                 $query->orderBy('id');
             },
             'orders.store',
+            'orders.shipment',
             'orders.items' => static function ($query): void {
                 $query->orderBy('id');
             },

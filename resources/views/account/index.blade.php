@@ -28,10 +28,18 @@
             </div>
         </div>
 
-        <a href="{{ route('catalog') }}" class="btn btn-primary btn-sm rounded-3 px-3 py-2 fw-semibold">
-            <i class="fa-solid fa-bag-shopping me-1"></i>
-            Lanjut Belanja
-        </a>
+        <div class="d-flex flex-wrap gap-2">
+            @if ($user->is_super_admin)
+                <a href="{{ route('admin.dashboard') }}" class="btn btn-outline-dark btn-sm rounded-3 px-3 py-2 fw-semibold">
+                    <i class="fa-solid fa-shield-halved me-1" aria-hidden="true"></i>
+                    Panel Pusat
+                </a>
+            @endif
+            <a href="{{ route('catalog') }}" class="btn btn-primary btn-sm rounded-3 px-3 py-2 fw-semibold">
+                <i class="fa-solid fa-bag-shopping me-1" aria-hidden="true"></i>
+                Lanjut Belanja
+            </a>
+        </div>
     </div>
 
     <div class="row g-4">
@@ -95,10 +103,22 @@
                                         </td>
                                         <td class="text-end">
                                             @if ($membership->is_active && $membership->store)
-                                                <a href="{{ route('store.admin.products.index', $membership->store->slug) }}" class="btn btn-sm btn-outline-primary rounded-3">
-                                                    <i class="fa-solid fa-sliders me-1"></i>
-                                                    Kelola Produk
-                                                </a>
+                                                <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                                    <a href="{{ route('store.admin.products.index', $membership->store->slug) }}" class="btn btn-sm btn-outline-primary rounded-3">
+                                                        <i class="fa-solid fa-sliders me-1" aria-hidden="true"></i>
+                                                        Kelola Produk
+                                                    </a>
+                                                    <a href="{{ route('store.admin.orders.index', $membership->store->slug) }}" class="btn btn-sm btn-outline-secondary rounded-3">
+                                                        <i class="fa-solid fa-receipt me-1" aria-hidden="true"></i>
+                                                        Pesanan
+                                                    </a>
+                                                    @if ($membership->role->canManageMembers())
+                                                        <a href="{{ route('store.admin.members.index', $membership->store->slug) }}" class="btn btn-sm btn-outline-secondary rounded-3">
+                                                            <i class="fa-solid fa-users-gear me-1" aria-hidden="true"></i>
+                                                            Tim
+                                                        </a>
+                                                    @endif
+                                                </div>
                                             @endif
                                         </td>
                                     </tr>
@@ -110,4 +130,10 @@
             </div>
         </div>
     </div>
+
+    <div
+        class="mt-4"
+        data-vue-component="account-portal"
+        data-vue-props="{{ json_encode($accountPortalProps) }}"
+    ></div>
 @endsection

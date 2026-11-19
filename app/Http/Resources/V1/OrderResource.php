@@ -19,6 +19,12 @@ class OrderResource extends JsonResource
         return [
             'id' => $this->id,
             'code' => $this->code,
+            'checkout_code' => $this->whenLoaded('checkout', fn () => $this->checkout?->code),
+            'customer' => $this->whenLoaded('checkout', fn () => $this->checkout?->customer_snapshot),
+            'payments' => $this->when(
+                $this->relationLoaded('checkout') && $this->checkout !== null && $this->checkout->relationLoaded('payments'),
+                fn () => PaymentResource::collection($this->checkout->payments),
+            ),
             'fulfillment_type' => $this->fulfillment_type->value,
             'fulfillment_label' => $this->fulfillment_type->label(),
             'status' => $this->status->value,
@@ -31,6 +37,7 @@ class OrderResource extends JsonResource
             'courier_snapshot' => $this->courier_snapshot,
             'expires_at' => $this->expires_at?->utc()->toIso8601ZuluString(),
             'shipped_at' => $this->shipped_at?->utc()->toIso8601ZuluString(),
+            'delivered_at' => $this->delivered_at?->utc()->toIso8601ZuluString(),
             'completed_at' => $this->completed_at?->utc()->toIso8601ZuluString(),
             'created_at' => $this->created_at?->utc()->toIso8601ZuluString(),
             'store' => $this->whenLoaded('store', fn () => [
@@ -38,6 +45,7 @@ class OrderResource extends JsonResource
                 'name' => $this->store?->name,
                 'slug' => $this->store?->slug,
             ]),
+            'shipment' => new ShipmentResource($this->whenLoaded('shipment')),
             'items' => OrderItemResource::collection($this->whenLoaded('items')),
             'status_histories' => OrderStatusHistoryResource::collection($this->whenLoaded('statusHistories')),
         ];

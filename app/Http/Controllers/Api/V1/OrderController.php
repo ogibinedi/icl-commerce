@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Order\CancelOrderRequest;
 use App\Http\Resources\V1\OrderResource;
@@ -19,8 +20,12 @@ class OrderController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        $rawStatus = $request->query('status');
+        $status = is_string($rawStatus) && $rawStatus !== ''
+            ? OrderStatus::tryFrom(strtolower(trim($rawStatus)))
+            : null;
         $perPage = (int) $request->integer('per_page', 15);
-        $orders = $this->checkoutService->paginateUserOrders($request->user(), $perPage);
+        $orders = $this->checkoutService->paginateUserOrders($request->user(), $status, $perPage);
 
         return ApiResponse::paginated(OrderResource::collection($orders));
     }
@@ -52,6 +57,21 @@ class OrderController extends Controller
         return ApiResponse::success(
             new OrderResource($order),
             'Pesanan berhasil dibatalkan dan reservasi stok telah dilepas.',
+        );
+    }
+
+    public function complete(Request $request, string $code): JsonResponse
+    {
+        $order = $this->checkoutService->confirmOrderDeliveryByBuyer(
+            code: $code,
+            user: $request->user(),
+            guestTokenHash: GuestToken::hashFromRequest($request),
+            rawGuestAccessToken: GuestToken::accessTokenFromRequest($request),
+        );
+
+        return ApiResponse::success(
+            new OrderResource($order),
+            'Pesanan berhasil dikonfirmasi selesai.',
         );
     }
 

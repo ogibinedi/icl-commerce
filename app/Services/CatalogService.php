@@ -17,6 +17,7 @@ use App\Models\VariantOptionValue;
 use App\Repositories\Contracts\InventoryRepositoryContract;
 use App\Repositories\Contracts\ProductRepositoryContract;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -94,6 +95,8 @@ class CatalogService
                 $this->syncAddonGroups($product, $preparedAddons);
             }
 
+            Cache::forget('seo:sitemap:xml:v1');
+
             return $this->getStoreProductOrFail($storeId, $product->id);
         });
     }
@@ -169,6 +172,8 @@ class CatalogService
                 $this->syncAddonGroups($product, $preparedAddons);
             }
 
+            Cache::forget('seo:sitemap:xml:v1');
+
             return $this->getStoreProductOrFail($product->store_id, $product->id);
         });
     }
@@ -179,6 +184,8 @@ class CatalogService
             $product->variants()->delete();
             $product->delete();
         });
+
+        Cache::forget('seo:sitemap:xml:v1');
     }
 
     public function adjustVariantStock(
