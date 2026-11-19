@@ -1,0 +1,14 @@
+title = "ICL Commerce Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Allow explicit harmless test dummy constants and idempotency keys in PHPUnit test suite"
+paths = [
+    '''^tests/''',
+]
+regexTarget = "secret"
+regexes = [
+    '''^(?:rajaongkir-test-secret-key-555|api-co-id-test-secret-key-777|ship-valid-chk-001|idemp-race-key-001)$''',
+]
