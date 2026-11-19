@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\Contracts\PaymentGatewayInterface;
+use App\Services\Gateways\MidtransSnapGateway;
 use App\View\Composers\StorefrontNavigationComposer;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -18,7 +20,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(PaymentGatewayInterface::class, MidtransSnapGateway::class);
     }
 
     /**

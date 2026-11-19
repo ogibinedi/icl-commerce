@@ -35,4 +35,13 @@ return [
         ],
     ],
 
+    'midtrans' => [
+        'is_production' => (bool) env('MIDTRANS_IS_PRODUCTION', false),
+        'server_key' => (string) env('MIDTRANS_SERVER_KEY', ''),
+        'client_key' => (string) env('MIDTRANS_CLIENT_KEY', ''),
+        'snap_base_url' => env('MIDTRANS_SNAP_BASE_URL'),
+        'connect_timeout_seconds' => (int) env('MIDTRANS_CONNECT_TIMEOUT', 5),
+        'timeout_seconds' => (int) env('MIDTRANS_TIMEOUT', 15),
+    ],
+
 ];

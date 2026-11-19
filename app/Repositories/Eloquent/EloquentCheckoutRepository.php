@@ -35,6 +35,9 @@ class EloquentCheckoutRepository implements CheckoutRepositoryContract
                 $query->orderBy('id');
             },
             'orders.statusHistories',
+            'payments' => static function ($query): void {
+                $query->latest('id');
+            },
         ]);
     }
 }

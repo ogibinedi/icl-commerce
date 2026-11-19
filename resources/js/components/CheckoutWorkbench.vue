@@ -37,6 +37,10 @@ const props = defineProps({
         type: Array,
         default: () => [],
     },
+    manualTransferBanks: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const isLoading = ref(true);
@@ -52,6 +56,20 @@ const copiedGuestToken = ref(false);
 
 const idempotencyKey = ref(generateIdempotencyKey('chk'));
 const checkoutReceipt = ref(null);
+
+const paymentMethodTab = ref('midtrans');
+const isInitiatingMidtrans = ref(false);
+const midtransPayment = ref(null);
+const paymentNotice = ref('');
+const paymentError = ref('');
+const isRefreshingCheckout = ref(false);
+const isUploadingProof = ref(false);
+const proofFile = ref(null);
+const manualForm = reactive({
+    bank_name: '',
+    sender_name: props.user?.name || '',
+    transfer_note: '',
+});
 
 const defaultAddress = props.addresses.find((a) => a.is_default) || props.addresses[0] || null;
 const selectedAddressId = ref(defaultAddress ? String(defaultAddress.id) : 'new');
@@ -96,6 +114,18 @@ const allStoresSupportPickup = computed(
         && storeGroups.value.every((group) => Boolean(group.store?.supports_pickup)),
 );
 const canProceedCheckout = computed(() => hasItems.value && Boolean(cart.value?.is_checkout_ready));
+const hasPendingReceiptOrders = computed(() => {
+    const orders = checkoutReceipt.value?.checkout?.orders;
+    return Array.isArray(orders) && orders.some((order) => order.status === 'pending');
+});
+const hasAwaitingVerificationOrders = computed(() => {
+    const orders = checkoutReceipt.value?.checkout?.orders;
+    return Array.isArray(orders) && orders.some((order) => order.status === 'awaiting_verification');
+});
+const allReceiptOrdersPaid = computed(() => {
+    const orders = checkoutReceipt.value?.checkout?.orders;
+    return Array.isArray(orders) && orders.length > 0 && orders.every((order) => order.status === 'paid');
+});
 
 function fieldError(path) {
     const val = fieldErrors.value?.[path];
@@ -212,6 +242,117 @@ async function submitCheckout() {
         }
     } finally {
         isSubmittingCheckout.value = false;
+    }
+}
+
+function buildReceiptHeaders() {
+    const headers = {};
+    if (checkoutReceipt.value?.guest_access_token) {
+        headers['X-Guest-Access-Token'] = checkoutReceipt.value.guest_access_token;
+    }
+
+    return headers;
+}
+
+async function initiateMidtransPayment(retry = false) {
+    const code = checkoutReceipt.value?.checkout?.code;
+    if (!code || isInitiatingMidtrans.value) {
+        return;
+    }
+
+    isInitiatingMidtrans.value = true;
+    paymentError.value = '';
+    paymentNotice.value = '';
+
+    try {
+        const res = await apiClient.post(
+            `/api/v1/checkouts/${encodeURIComponent(code)}/payments/midtrans`,
+            { retry },
+            { headers: buildReceiptHeaders() },
+        );
+
+        midtransPayment.value = res.data?.data?.payment ?? null;
+        paymentNotice.value = retry
+            ? 'Tautan pembayaran Midtrans baru berhasil dibuat.'
+            : 'Sesi pembayaran Midtrans siap digunakan.';
+    } catch (err) {
+        paymentError.value = err?.message || 'Gagal menyiapkan pembayaran Midtrans.';
+    } finally {
+        isInitiatingMidtrans.value = false;
+    }
+}
+
+function handleProofFileChange(event) {
+    const files = event.target?.files;
+    proofFile.value = files && files.length > 0 ? files[0] : null;
+}
+
+async function uploadManualTransferProof() {
+    const code = checkoutReceipt.value?.checkout?.code;
+    if (!code || !proofFile.value || isUploadingProof.value) {
+        return;
+    }
+
+    isUploadingProof.value = true;
+    paymentError.value = '';
+    paymentNotice.value = '';
+
+    const body = new FormData();
+    body.append('proof', proofFile.value);
+    if (manualForm.bank_name.trim() !== '') {
+        body.append('bank_name', manualForm.bank_name.trim());
+    }
+    if (manualForm.sender_name.trim() !== '') {
+        body.append('sender_name', manualForm.sender_name.trim());
+    }
+    if (manualForm.transfer_note.trim() !== '') {
+        body.append('transfer_note', manualForm.transfer_note.trim());
+    }
+
+    try {
+        const res = await apiClient.post(
+            `/api/v1/checkouts/${encodeURIComponent(code)}/payments/manual/proof`,
+            body,
+            {
+                headers: {
+                    ...buildReceiptHeaders(),
+                    'Content-Type': 'multipart/form-data',
+                },
+            },
+        );
+
+        if (res.data?.data?.checkout) {
+            checkoutReceipt.value.checkout = res.data.data.checkout;
+        }
+        proofFile.value = null;
+        paymentNotice.value = 'Bukti transfer berhasil diunggah. Pesanan sekarang menunggu verifikasi admin.';
+    } catch (err) {
+        paymentError.value = err?.message || 'Gagal mengunggah bukti transfer.';
+    } finally {
+        isUploadingProof.value = false;
+    }
+}
+
+async function refreshCheckoutStatus() {
+    const code = checkoutReceipt.value?.checkout?.code;
+    if (!code || isRefreshingCheckout.value) {
+        return;
+    }
+
+    isRefreshingCheckout.value = true;
+    paymentError.value = '';
+    try {
+        const res = await apiClient.get(
+            `/api/v1/checkouts/${encodeURIComponent(code)}`,
+            { headers: buildReceiptHeaders() },
+        );
+        if (res.data?.data) {
+            checkoutReceipt.value.checkout = res.data.data;
+        }
+    } catch (err) {
+        paymentError.value = err?.message || 'Gagal memperbarui status pembayaran.';
+    } finally {
+        isRefreshingCheckout.value = false;
     }
 }
 
@@ -441,20 +582,182 @@ onMounted(() => {
 
             <div class="col-12 col-lg-4">
                 <div class="icl-surface-card p-4">
-                    <h2 class="h6 fw-bold mb-3">Ringkasan Pembayaran</h2>
-                    <div class="d-flex justify-content-between small text-secondary mb-2">
-                        <span>Total Tagihan</span>
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                        <h2 class="h6 fw-bold mb-0">Pembayaran Pesanan</h2>
+                        <button
+                            type="button"
+                            class="btn btn-sm btn-outline-secondary rounded-3"
+                            :disabled="isRefreshingCheckout"
+                            @click="refreshCheckoutStatus"
+                        >
+                            <i class="fa-solid fa-arrows-rotate me-1" aria-hidden="true"></i>
+                            {{ isRefreshingCheckout ? 'Memuat...' : 'Cek Status' }}
+                        </button>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center pb-3 mb-3 border-bottom">
+                        <span class="small text-secondary">Total Tagihan</span>
                         <strong class="fs-5 text-primary tabular-nums">{{ formatIdr(checkoutReceipt.checkout.grand_total) }}</strong>
                     </div>
-                    <div class="alert alert-light border small text-secondary mt-3 mb-3">
-                        <i class="fa-solid fa-circle-info text-primary me-1" aria-hidden="true"></i>
-                        Integrasi gerbang pembayaran Midtrans Snap dan Transfer Manual akan diaktifkan pada Fase 4.
+
+                    <div v-if="paymentError" class="alert alert-danger small py-2 px-3 rounded-3 mb-3" role="alert">
+                        <i class="fa-solid fa-triangle-exclamation me-1" aria-hidden="true"></i>
+                        {{ paymentError }}
                     </div>
-                    <div class="d-grid gap-2">
-                        <a :href="catalogUrl" class="btn btn-primary rounded-3 py-2 fw-semibold">
+
+                    <div v-if="paymentNotice" class="alert alert-success small py-2 px-3 rounded-3 mb-3" role="status">
+                        <i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i>
+                        {{ paymentNotice }}
+                    </div>
+
+                    <div v-if="allReceiptOrdersPaid" class="alert alert-success small rounded-3 mb-3">
+                        <i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i>
+                        Seluruh pesanan pada transaksi ini sudah berstatus lunas.
+                    </div>
+
+                    <div v-else-if="hasAwaitingVerificationOrders" class="alert alert-info small rounded-3 mb-3">
+                        <i class="fa-solid fa-hourglass-half me-1" aria-hidden="true"></i>
+                        Bukti transfer bank manual sudah diterima dan sedang diverifikasi oleh admin toko.
+                    </div>
+
+                    <div v-if="hasPendingReceiptOrders" class="mb-3">
+                        <div class="btn-group w-100 mb-3" role="group" aria-label="Pilih metode pembayaran">
+                            <button
+                                type="button"
+                                class="btn btn-sm py-2 fw-semibold"
+                                :class="paymentMethodTab === 'midtrans' ? 'btn-primary' : 'btn-outline-secondary'"
+                                @click="paymentMethodTab = 'midtrans'"
+                            >
+                                Midtrans Snap
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-sm py-2 fw-semibold"
+                                :class="paymentMethodTab === 'manual' ? 'btn-primary' : 'btn-outline-secondary'"
+                                @click="paymentMethodTab = 'manual'"
+                            >
+                                Transfer Manual
+                            </button>
+                        </div>
+
+                        <div v-if="paymentMethodTab === 'midtrans'">
+                            <p class="small text-secondary mb-3">
+                                Bayar instan dengan Virtual Account, QRIS, e-wallet, atau kartu melalui sesi pembayaran Midtrans Snap.
+                            </p>
+
+                            <div v-if="midtransPayment && midtransPayment.redirect_url" class="border rounded-3 p-3 bg-light-subtle mb-3">
+                                <div class="small text-secondary mb-1">ID Transaksi Gateway</div>
+                                <div class="small fw-semibold text-dark tabular-nums mb-2">{{ midtransPayment.external_order_id }}</div>
+                                <div class="d-grid gap-2">
+                                    <a
+                                        :href="midtransPayment.redirect_url"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="btn btn-primary rounded-3 py-2 fw-semibold"
+                                    >
+                                        Buka Halaman Pembayaran Midtrans
+                                    </a>
+                                    <button
+                                        type="button"
+                                        class="btn btn-sm btn-outline-secondary rounded-3"
+                                        :disabled="isInitiatingMidtrans"
+                                        @click="initiateMidtransPayment(true)"
+                                    >
+                                        Buat Ulang Tautan Pembayaran
+                                    </button>
+                                </div>
+                            </div>
+
+                            <button
+                                v-else
+                                type="button"
+                                class="btn btn-primary w-100 rounded-3 py-2 fw-semibold"
+                                :disabled="isInitiatingMidtrans"
+                                @click="initiateMidtransPayment(false)"
+                            >
+                                <span v-if="isInitiatingMidtrans" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                                {{ isInitiatingMidtrans ? 'Menyiapkan Midtrans...' : 'Bayar via Midtrans Snap' }}
+                            </button>
+                        </div>
+
+                        <form v-else class="d-flex flex-column gap-3" @submit.prevent="uploadManualTransferProof">
+                            <div class="border rounded-3 p-3 bg-light-subtle small">
+                                <div class="fw-semibold text-dark mb-2">Rekening Tujuan Transfer</div>
+                                <div
+                                    v-for="bank in manualTransferBanks"
+                                    :key="bank.bank_code"
+                                    class="pb-2 mb-2 border-bottom last-mb-0"
+                                >
+                                    <div class="fw-semibold text-primary">{{ bank.bank_name }}</div>
+                                    <div class="fw-bold text-dark tabular-nums">{{ bank.account_number }}</div>
+                                    <div class="text-secondary">a.n. {{ bank.account_holder }}</div>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label for="manualBankName" class="form-label small fw-semibold mb-1">Bank Pengirim</label>
+                                <input
+                                    id="manualBankName"
+                                    v-model="manualForm.bank_name"
+                                    type="text"
+                                    maxlength="80"
+                                    class="form-control form-control-sm"
+                                    placeholder="Contoh: BCA / Mandiri / BRI"
+                                />
+                            </div>
+
+                            <div>
+                                <label for="manualSenderName" class="form-label small fw-semibold mb-1">Nama Pemilik Rekening</label>
+                                <input
+                                    id="manualSenderName"
+                                    v-model="manualForm.sender_name"
+                                    type="text"
+                                    maxlength="120"
+                                    class="form-control form-control-sm"
+                                    placeholder="Nama pada rekening pengirim"
+                                />
+                            </div>
+
+                            <div>
+                                <label for="manualProofFile" class="form-label small fw-semibold mb-1">Unggah Bukti Transfer (JPG, PNG, WebP, atau PDF maks. 5MB)</label>
+                                <input
+                                    id="manualProofFile"
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp,application/pdf"
+                                    class="form-control form-control-sm"
+                                    required
+                                    @change="handleProofFileChange"
+                                />
+                            </div>
+
+                            <div>
+                                <label for="manualTransferNote" class="form-label small fw-semibold mb-1">Catatan (Opsional)</label>
+                                <input
+                                    id="manualTransferNote"
+                                    v-model="manualForm.transfer_note"
+                                    type="text"
+                                    maxlength="255"
+                                    class="form-control form-control-sm"
+                                    placeholder="Nomor referensi atau catatan transfer"
+                                />
+                            </div>
+
+                            <button
+                                type="submit"
+                                class="btn btn-primary w-100 rounded-3 py-2 fw-semibold"
+                                :disabled="isUploadingProof || !proofFile"
+                            >
+                                <span v-if="isUploadingProof" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                                {{ isUploadingProof ? 'Mengunggah Bukti...' : 'Kirim Bukti Transfer' }}
+                            </button>
+                        </form>
+                    </div>
+
+                    <div class="d-grid gap-2 pt-3 border-top">
+                        <a :href="catalogUrl" class="btn btn-outline-primary rounded-3 py-2 fw-semibold">
                             Lanjut Belanja di Katalog
                         </a>
-                        <a v-if="user" :href="accountUrl" class="btn btn-outline-secondary rounded-3 py-2">
+                        <a v-if="user" :href="accountUrl" class="btn btn-outline-secondary btn-sm rounded-3 py-2">
                             Buka Halaman Akun
                         </a>
                     </div>

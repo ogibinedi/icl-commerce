@@ -9,7 +9,7 @@ Pelacakan status implementasi per fase pengembangan. Setiap fase hanya ditandai 
 | Fase 1 | Fondasi, Arsitektur, Skema Inti, Auth & CI | **Selesai** | Commit `87877d8`, `2030d25`, `51e98a9`, `085ddf1` |
 | Fase 2 | Katalog Dinamis, Media WebP & SEO Storefront | **Selesai** | Commit `612cbac`, `c7293f4` + Storefront SSR & Admin UI |
 | Fase 3 | Keranjang, Stok Atomik & Checkout (Gerbang Utama) | **Selesai** | Cart/Checkout API, Cart Merge, Add-on Stock Reservation, 7 Tes Konkurensi MariaDB & UI Full-Width |
-| Fase 4 | Pembayaran (Midtrans Snap & Transfer Manual) | Belum dimulai | Terblokir hingga Fase 3 hijau |
+| Fase 4 | Pembayaran (Midtrans Snap & Transfer Manual) | **Selesai** | Midtrans Snap + SHA-512 Webhook + Dedup + Transfer Manual Private Disk & Admin Verify |
 | Fase 5 | Ongkir & Pengiriman (RajaOngkir Komerce) | Belum dimulai | - |
 | Fase 6 | Admin Toko, Audit Trail & Notifikasi Queue | Belum dimulai | - |
 | Fase 7 | Pengerasan, Audit Keamanan & Verifikasi Mobile-Ready | Belum dimulai | - |
@@ -38,11 +38,11 @@ Pelacakan status implementasi per fase pengembangan. Setiap fase hanya ditandai 
 - [x] `CheckoutService` dengan `Idempotency-Key` + `request_hash` (replay 200 & conflict 409 bebas gap-lock deadlock), pemisahan `checkouts -> orders` per toko, `guest_access_token` sekali tampil, `stock_movements`, `order_status_histories`, `OrderLifecycleService` (`lockForUpdate()`), `ReleaseExpiredReservationsJob`, dan perintah terjadwal `commerce:release-expired-reservations`.
 - [x] 7 tes wajib konkurensi paralel multi-proses, idempotency, deadlock, kedaluwarsa, race payment-vs-expiry, dan state transition hijau pada MariaDB (`tests/Concurrency/StockAndCheckoutConcurrencyTest.php`), plus integrasi UI Storefront full-width (`/cart`, `/checkout`, drawer keranjang live, dan PDP).
 
-### Fase 4 — Pembayaran (`Belum dimulai`)
+### Fase 4 — Pembayaran (`Selesai`)
 
-- [ ] `PaymentGatewayInterface` + implementasi Midtrans Snap (`snap_token` + `redirect_url`) dan retry pembayaran per checkout.
-- [ ] Webhook Midtrans terverifikasi SHA-512, `lockForUpdate()`, dedup `payment_events`, dan validasi nominal presisi.
-- [ ] Alur Transfer Bank Manual (upload bukti ke disk private, status `AWAITING_VERIFICATION`, verifikasi admin).
+- [x] `PaymentGatewayInterface` + implementasi `MidtransSnapGateway` (`snap_token` + `redirect_url`) dan reuse/retry pembayaran per checkout (`POST /api/v1/checkouts/{code}/payments/midtrans`).
+- [x] Webhook Midtrans (`POST /api/v1/webhooks/midtrans`) terverifikasi SHA-512 constant-time, `lockForUpdate()`, dedup `payment_events` (termasuk tes konkurensi paralel), validasi nominal presisi `Money::matchesGatewayAmount()`, serta pengaman late settlement pada pesanan yang sudah kedaluwarsa/dibatalkan.
+- [x] Alur Transfer Bank Manual (validasi biner JPG/PNG/WebP/PDF, simpan bukti ke disk private `local`, transisi `PENDING -> AWAITING_VERIFICATION`, daftar/unduh bukti private & verifikasi approve/reject oleh `owner`/`admin` toko, serta integrasi UI pembayaran pada `CheckoutWorkbench.vue`).
 
 ### Fase 5 — Ongkir & Pengiriman (`Belum dimulai`)
 

@@ -8,6 +8,7 @@ use App\Jobs\ReleaseExpiredReservationsJob;
 use App\Models\User;
 use App\Services\CheckoutService;
 use App\Services\OrderLifecycleService;
+use App\Services\PaymentService;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Validation\ValidationException;
 
@@ -88,6 +89,23 @@ try {
         echo json_encode([
             'ok' => true,
             'status' => $order->status->value,
+        ], JSON_THROW_ON_ERROR);
+        exit(0);
+    }
+
+    if ($action === 'midtrans_webhook') {
+        if (isset($job['server_key'])) {
+            config(['services.midtrans.server_key' => (string) $job['server_key']]);
+        }
+
+        /** @var PaymentService $paymentService */
+        $paymentService = $app->make(PaymentService::class);
+        $result = $paymentService->handleMidtransWebhook((array) $job['payload']);
+
+        echo json_encode([
+            'ok' => true,
+            'payment_status' => $result['payment']->status->value,
+            'duplicate' => $result['duplicate'],
         ], JSON_THROW_ON_ERROR);
         exit(0);
     }

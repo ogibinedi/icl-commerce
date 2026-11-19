@@ -82,3 +82,14 @@ Semua perubahan penting pada proyek **ICL Commerce** dicatat di dokumen ini. For
 - **Storefront Full-Width Desktop & Integrasi UI Keranjang/Checkout:**
   - Konversi layout storefront ke full-width fluid shell (`.icl-shell`) dengan grid katalog responsif hingga 5 kolom pada desktop lebar.
   - Halaman `/cart` dan `/checkout` (`CheckoutPageController` + `CheckoutWorkbench.vue`), upgrade drawer keranjang offcanvas & `ProductDetailWorkbench.vue` ke `/api/v1/cart` real dengan manajemen `X-Guest-Token` otomatis (`guestToken.js`).
+
+### Added (Fase 4 — Pembayaran: Midtrans Snap & Transfer Bank Manual)
+
+- **Gateway Midtrans Snap & Webhook Terverifikasi:**
+  - Kontrak `PaymentGatewayInterface` dan implementasi `MidtransSnapGateway` (HTTP client dengan timeout eksplisit, basic auth server key, verifikasi SHA-512 `hash_equals`), konfigurasi di `config/services.php` dan `config/commerce.php`.
+  - `EloquentPaymentRepository`, `PaymentService`, `PaymentResource`, serta endpoint `POST /api/v1/checkouts/{code}/payments/midtrans` (mendukung reuse sesi pending & retry dengan `external_order_id` baru).
+  - Endpoint `POST /api/v1/webhooks/midtrans` (`throttle:webhooks`) dengan verifikasi SHA-512, `lockForUpdate()`, dedup `payment_events` (`uniq_payment_event_dedup`), validasi nominal presisi `Money::matchesGatewayAmount()`, serta proteksi late settlement terhadap pesanan yang sudah `EXPIRED`/`CANCELLED`.
+- **Transfer Bank Manual & Verifikasi Admin Toko:**
+  - Endpoint `POST /api/v1/checkouts/{code}/payments/manual` dan `POST /api/v1/checkouts/{code}/payments/manual/proof` dengan validasi biner JPG/PNG/WebP/PDF, penyimpanan bukti ke disk private `local`, dan transisi pesanan `PENDING -> AWAITING_VERIFICATION`.
+  - Endpoint admin toko (`store.member:owner,admin`) `GET /api/v1/stores/{store}/admin/payments/manual`, `GET /api/v1/stores/{store}/admin/payments/{paymentId}/proof` (`X-Content-Type-Options: nosniff`), dan `POST /api/v1/stores/{store}/admin/payments/{paymentId}/verify` (`approve` -> `PAID`, `reject` -> `PENDING` + perpanjangan TTL).
+  - Integrasi panel pembayaran Midtrans Snap & unggah bukti Transfer Manual langsung di `CheckoutWorkbench.vue`, disertai Feature tests (`PaymentMidtransApiTest`, `PaymentManualTransferApiTest`) dan tes konkurensi webhook paralel (`test_8`).

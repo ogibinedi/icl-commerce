@@ -9,6 +9,24 @@ return [
         'idempotency_header' => 'Idempotency-Key',
     ],
 
+    'manual_transfer' => [
+        'proof_disk' => env('COMMERCE_PROOF_DISK', 'local'),
+        'bank_accounts' => [
+            [
+                'bank_code' => 'BCA',
+                'bank_name' => 'Bank Central Asia (BCA)',
+                'account_number' => env('COMMERCE_MANUAL_BCA_NUMBER', '1234567890'),
+                'account_holder' => env('COMMERCE_MANUAL_BCA_HOLDER', 'PT Igoy Creative Lab'),
+            ],
+            [
+                'bank_code' => 'MANDIRI',
+                'bank_name' => 'Bank Mandiri',
+                'account_number' => env('COMMERCE_MANUAL_MANDIRI_NUMBER', '0987654321'),
+                'account_holder' => env('COMMERCE_MANUAL_MANDIRI_HOLDER', 'PT Igoy Creative Lab'),
+            ],
+        ],
+    ],
+
     'orders' => [
         'packing_sla_hours' => (int) env('COMMERCE_PACKING_SLA_HOURS', 48),
         'auto_complete_days_after_delivery' => (int) env('COMMERCE_AUTO_COMPLETE_DAYS', 3),

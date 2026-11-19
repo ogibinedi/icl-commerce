@@ -26,6 +26,7 @@ class CheckoutResource extends JsonResource
             'expires_at' => $this->expires_at?->utc()->toIso8601ZuluString(),
             'created_at' => $this->created_at?->utc()->toIso8601ZuluString(),
             'orders' => OrderResource::collection($this->whenLoaded('orders')),
+            'payments' => PaymentResource::collection($this->whenLoaded('payments')),
         ];
     }
 }

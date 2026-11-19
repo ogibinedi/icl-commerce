@@ -10,13 +10,16 @@ use App\Http\Controllers\Api\V1\CartController;
 use App\Http\Controllers\Api\V1\CheckoutController;
 use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\OrderController;
+use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\Public\CategoryController as PublicCategoryController;
 use App\Http\Controllers\Api\V1\Public\ProductController as PublicProductController;
 use App\Http\Controllers\Api\V1\Public\StoreController as PublicStoreController;
 use App\Http\Controllers\Api\V1\StoreAdmin\AttributeOptionController as StoreAdminAttributeOptionController;
+use App\Http\Controllers\Api\V1\StoreAdmin\ManualPaymentController as StoreAdminManualPaymentController;
 use App\Http\Controllers\Api\V1\StoreAdmin\ProductController as StoreAdminProductController;
 use App\Http\Controllers\Api\V1\StoreAdmin\ProductImageController as StoreAdminProductImageController;
 use App\Http\Controllers\Api\V1\StoreAdmin\VariantStockController as StoreAdminVariantStockController;
+use App\Http\Controllers\Api\V1\Webhook\MidtransWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/health', HealthController::class)
@@ -75,6 +78,19 @@ Route::get('/checkouts/{code}', [CheckoutController::class, 'show'])
     ->middleware(['guest.token:optional', 'throttle:guest-lookup'])
     ->name('checkouts.show');
 
+Route::prefix('checkouts/{code}/payments')
+    ->name('checkouts.payments.')
+    ->middleware(['guest.token:optional', 'throttle:checkout'])
+    ->group(function (): void {
+        Route::post('/midtrans', [PaymentController::class, 'initiateMidtrans'])->name('midtrans');
+        Route::post('/manual', [PaymentController::class, 'initiateManual'])->name('manual');
+        Route::post('/manual/proof', [PaymentController::class, 'uploadManualProof'])->name('manual.proof');
+    });
+
+Route::post('/webhooks/midtrans', MidtransWebhookController::class)
+    ->middleware('throttle:webhooks')
+    ->name('webhooks.midtrans');
+
 Route::get('/orders/{code}', [OrderController::class, 'show'])
     ->middleware(['guest.token:optional', 'throttle:guest-lookup'])
     ->name('orders.show');
@@ -111,4 +127,18 @@ Route::prefix('stores/{store}/admin')
 
         Route::patch('/variants/{variantId}/stock', StoreAdminVariantStockController::class)->name('variants.stock.adjust');
         Route::post('/attributes/{attributeCode}/options', StoreAdminAttributeOptionController::class)->name('attributes.options.store');
+    });
+
+Route::prefix('stores/{store}/admin')
+    ->name('stores.admin.')
+    ->middleware(['auth:sanctum', 'store.context', 'store.member:owner,admin', 'throttle:api'])
+    ->group(function (): void {
+        Route::get('/payments/manual', [StoreAdminManualPaymentController::class, 'index'])
+            ->name('payments.manual.index');
+        Route::get('/payments/{paymentId}/proof', [StoreAdminManualPaymentController::class, 'downloadProof'])
+            ->whereNumber('paymentId')
+            ->name('payments.manual.proof');
+        Route::post('/payments/{paymentId}/verify', [StoreAdminManualPaymentController::class, 'verify'])
+            ->whereNumber('paymentId')
+            ->name('payments.manual.verify');
     });

@@ -4,6 +4,8 @@ namespace Tests\Concurrency;
 
 use App\Enums\ApiErrorCode;
 use App\Enums\OrderStatus;
+use App\Enums\PaymentProvider;
+use App\Enums\PaymentStatus;
 use App\Enums\StoreStatus;
 use App\Exceptions\IdempotencyConflictException;
 use App\Exceptions\InvalidStateTransitionException;
@@ -11,6 +13,8 @@ use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\OrderStatusHistory;
+use App\Models\Payment;
+use App\Models\PaymentEvent;
 use App\Models\Product;
 use App\Models\ProductAddonGroup;
 use App\Models\ProductAddonOption;
@@ -501,6 +505,88 @@ class StockAndCheckoutConcurrencyTest extends TestCase
 
         $this->expectException(InvalidStateTransitionException::class);
         $lifecycle->transition($order->id, OrderStatus::CANCELLED, 'store_admin');
+    }
+
+    /**
+     * Gate Test 8 (Phase 4): Simultaneous duplicate Midtrans webhooks are serialized via lockForUpdate()
+     * and payment_events unique dedup key so order transitions & events happen exactly once.
+     */
+    public function test_8_concurrent_duplicate_midtrans_webhooks_are_deduplicated_atomically(): void
+    {
+        [, $variant] = $this->createStoreAndVariant('WH-CONC-1', 180000, 5);
+
+        $guestHash = GuestToken::hash(GuestToken::generate());
+        app(CartService::class)->addItem(null, $guestHash, $variant->id, 2);
+
+        $result = app(CheckoutService::class)->checkout(
+            null,
+            $guestHash,
+            'wh-conc-key-001',
+            $this->deliveryPayload('Webhook Race Buyer', 'whrace@example.com'),
+        );
+
+        $checkout = $result->checkout;
+        /** @var Order $order */
+        $order = $checkout->orders->firstOrFail();
+
+        $externalOrderId = $checkout->code.'-M1-RACE';
+        $payment = Payment::query()->create([
+            'checkout_id' => $checkout->id,
+            'external_order_id' => $externalOrderId,
+            'provider' => PaymentProvider::MIDTRANS,
+            'method' => 'snap',
+            'status' => PaymentStatus::PENDING,
+            'gross_amount' => $checkout->grand_total,
+            'snap_token' => 'snap-race-token',
+            'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/race',
+        ]);
+
+        $serverKey = 'SB-Mid-server-conc-test-key';
+        $grossAmount = '360000.00';
+        $signature = hash('sha512', $externalOrderId.'200'.$grossAmount.$serverKey);
+
+        $webhookPayload = [
+            'order_id' => $externalOrderId,
+            'status_code' => '200',
+            'gross_amount' => $grossAmount,
+            'signature_key' => $signature,
+            'transaction_id' => 'txn-conc-dup-001',
+            'transaction_status' => 'settlement',
+            'fraud_status' => 'accept',
+            'payment_type' => 'qris',
+        ];
+
+        $startAt = microtime(true) + 0.5;
+        $workers = [];
+        for ($i = 1; $i <= 4; $i++) {
+            $workers[] = [
+                'action' => 'midtrans_webhook',
+                'start_at' => $startAt,
+                'server_key' => $serverKey,
+                'payload' => $webhookPayload,
+            ];
+        }
+
+        $results = $this->runWorkersInParallel($workers);
+
+        $okResults = array_values(array_filter($results, static fn (array $r): bool => ($r['ok'] ?? false) === true));
+        $freshResults = array_values(array_filter($okResults, static fn (array $r): bool => ($r['duplicate'] ?? true) === false));
+        $dupResults = array_values(array_filter($okResults, static fn (array $r): bool => ($r['duplicate'] ?? false) === true));
+
+        $this->assertCount(4, $okResults);
+        $this->assertCount(1, $freshResults, 'Exactly 1 webhook worker processes the settlement.');
+        $this->assertCount(3, $dupResults, 'The remaining 3 simultaneous webhooks are deduplicated.');
+
+        $this->assertSame(PaymentStatus::PAID, $payment->fresh()->status);
+        $this->assertSame(OrderStatus::PAID, $order->fresh()->status);
+        $this->assertSame(1, PaymentEvent::query()->where('payment_id', $payment->id)->count());
+        $this->assertSame(
+            1,
+            OrderStatusHistory::query()
+                ->where('order_id', $order->id)
+                ->where('to_status', OrderStatus::PAID->value)
+                ->count(),
+        );
     }
 
     /**

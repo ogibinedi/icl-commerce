@@ -66,6 +66,7 @@ class CheckoutPageController extends Controller
                 'phone' => $user->phone,
             ] : null,
             'addresses' => $addresses,
+            'manualTransferBanks' => config('commerce.manual_transfer.bank_accounts', []),
         ];
     }
 }
