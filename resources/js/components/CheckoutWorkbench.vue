@@ -58,6 +58,17 @@ const isClearing = ref(false);
 const isSubmittingCheckout = ref(false);
 const cancellingOrderCode = ref('');
 const copiedGuestToken = ref(false);
+const brokenImageUrls = ref({});
+
+function markImageBroken(url) {
+    if (!url) {
+        return;
+    }
+    brokenImageUrls.value = {
+        ...brokenImageUrls.value,
+        [url]: true,
+    };
+}
 
 const idempotencyKey = ref(generateIdempotencyKey('chk'));
 const checkoutReceipt = ref(null);
@@ -1181,12 +1192,13 @@ onMounted(() => {
                     >
                         <div class="d-flex align-items-start gap-3 flex-grow-1 min-w-0">
                             <img
-                                v-if="safeMediaUrl(item.thumbnail_url)"
+                                v-if="safeMediaUrl(item.thumbnail_url) && !brokenImageUrls[safeMediaUrl(item.thumbnail_url)]"
                                 :src="safeMediaUrl(item.thumbnail_url)"
                                 :alt="item.product_name"
                                 width="72"
                                 height="72"
                                 class="rounded-3 border object-fit-cover flex-shrink-0"
+                                @error="markImageBroken(safeMediaUrl(item.thumbnail_url))"
                             />
                             <div
                                 v-else

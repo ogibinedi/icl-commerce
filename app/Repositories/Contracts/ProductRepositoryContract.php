@@ -5,6 +5,7 @@ namespace App\Repositories\Contracts;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
 
 interface ProductRepositoryContract
 {
@@ -21,6 +22,20 @@ interface ProductRepositoryContract
     public function findForStore(int $storeId, int $productId): ?Product;
 
     public function findPublicBySlug(string $productSlug, ?string $storeSlug = null): ?Product;
+
+    public function findPublicById(int $productId): ?Product;
+
+    /**
+     * @param  list<int>  $excludeProductIds
+     * @return Collection<int, Product>
+     */
+    public function findRecommendedProducts(Product $product, int $limit = 8, array $excludeProductIds = []): Collection;
+
+    /**
+     * @param  list<int>  $excludeProductIds
+     * @return Collection<int, Product>
+     */
+    public function findMoreFromStore(int $storeId, array $excludeProductIds = [], int $limit = 4): Collection;
 
     public function findVariantForStore(int $storeId, int $variantId): ?ProductVariant;
 

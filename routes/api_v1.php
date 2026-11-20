@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Account\AddressController as AccountAddressController;
+use App\Http\Controllers\Api\V1\Account\ProductReviewController as AccountProductReviewController;
 use App\Http\Controllers\Api\V1\Admin\AttributeController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\CmsController as AdminCmsController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\Public\CategoryController as PublicCategoryController;
 use App\Http\Controllers\Api\V1\Public\ProductController as PublicProductController;
+use App\Http\Controllers\Api\V1\Public\ProductReviewController as PublicProductReviewController;
 use App\Http\Controllers\Api\V1\Public\StoreController as PublicStoreController;
 use App\Http\Controllers\Api\V1\ShippingController;
 use App\Http\Controllers\Api\V1\StoreAdmin\AttributeOptionController as StoreAdminAttributeOptionController;
@@ -44,6 +46,12 @@ Route::middleware('throttle:api')->group(function (): void {
     Route::get('/stores/{slug}', [PublicStoreController::class, 'show'])->name('stores.show');
     Route::get('/stores/{storeSlug}/products/{productSlug}', [PublicProductController::class, 'showInStore'])->name('stores.products.show');
     Route::get('/products', [PublicProductController::class, 'index'])->name('products.index');
+    Route::get('/products/{productId}/reviews', [PublicProductReviewController::class, 'index'])
+        ->whereNumber('productId')
+        ->name('products.reviews.index');
+    Route::get('/products/{productId}/recommendations', [PublicProductController::class, 'recommendations'])
+        ->whereNumber('productId')
+        ->name('products.recommendations');
     Route::get('/products/{slug}', [PublicProductController::class, 'show'])->name('products.show');
 });
 
@@ -78,6 +86,15 @@ Route::middleware(['auth:sanctum', 'active.user', 'throttle:api'])->group(functi
     Route::delete('/me/addresses/{addressId}', [AccountAddressController::class, 'destroy'])
         ->whereNumber('addressId')
         ->name('me.addresses.destroy');
+    Route::get('/me/products/{productId}/review', [AccountProductReviewController::class, 'show'])
+        ->whereNumber('productId')
+        ->name('me.products.review.show');
+    Route::put('/me/products/{productId}/review', [AccountProductReviewController::class, 'upsert'])
+        ->whereNumber('productId')
+        ->name('me.products.review.upsert');
+    Route::delete('/me/products/{productId}/review', [AccountProductReviewController::class, 'destroy'])
+        ->whereNumber('productId')
+        ->name('me.products.review.destroy');
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
 });
 
@@ -213,8 +230,15 @@ Route::prefix('stores/{store}/admin')
         Route::patch('/products/{productId}', [StoreAdminProductController::class, 'update'])->name('products.update');
         Route::delete('/products/{productId}', [StoreAdminProductController::class, 'destroy'])->name('products.destroy');
 
-        Route::post('/products/{productId}/images', [StoreAdminProductImageController::class, 'store'])->name('products.images.store');
-        Route::delete('/products/{productId}/images/{imageId}', [StoreAdminProductImageController::class, 'destroy'])->name('products.images.destroy');
+        Route::post('/products/{productId}/images', [StoreAdminProductImageController::class, 'store'])
+            ->whereNumber('productId')
+            ->name('products.images.store');
+        Route::match(['post', 'patch'], '/products/{productId}/images/{imageId}', [StoreAdminProductImageController::class, 'update'])
+            ->whereNumber(['productId', 'imageId'])
+            ->name('products.images.update');
+        Route::delete('/products/{productId}/images/{imageId}', [StoreAdminProductImageController::class, 'destroy'])
+            ->whereNumber(['productId', 'imageId'])
+            ->name('products.images.destroy');
 
         Route::patch('/variants/{variantId}/stock', StoreAdminVariantStockController::class)->name('variants.stock.adjust');
         Route::post('/attributes/{attributeCode}/options', StoreAdminAttributeOptionController::class)->name('attributes.options.store');

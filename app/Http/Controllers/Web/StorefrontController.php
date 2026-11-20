@@ -7,7 +7,9 @@ use App\Http\Requests\Api\V1\PublicCatalogFilterRequest;
 use App\Http\Resources\V1\PublicProductDetailResource;
 use App\Http\Resources\V1\PublicProductSummaryResource;
 use App\Models\Category;
+use App\Services\ProductReviewService;
 use App\Services\PublicCatalogService;
+use App\Services\SiteConfigService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\View\View;
@@ -16,6 +18,8 @@ class StorefrontController extends Controller
 {
     public function __construct(
         private readonly PublicCatalogService $catalogService,
+        private readonly ProductReviewService $reviewService,
+        private readonly SiteConfigService $siteConfigService,
     ) {}
 
     public function index(PublicCatalogFilterRequest $request): View
@@ -90,6 +94,19 @@ class StorefrontController extends Controller
         $primaryImage = collect($detail['images'] ?? [])->firstWhere('is_primary', true)
             ?? collect($detail['images'] ?? [])->first();
 
+        $reviewsSummary = $this->reviewService->getPublicSummary($product->id);
+        $recommendations = $this->catalogService->getProductRecommendations($product, 4, 4);
+        $recommendedProducts = PublicProductSummaryResource::collection($recommendations['recommended'])->resolve($request);
+        $moreFromStoreProducts = PublicProductSummaryResource::collection($recommendations['more_from_store'])->resolve($request);
+        $policyPages = $this->siteConfigService->listPublishedPages()
+            ->map(static fn ($page): array => [
+                'slug' => $page->slug,
+                'title' => $page->title,
+                'url' => route('pages.show', $page->slug),
+            ])
+            ->values()
+            ->all();
+
         $schema = [
             '@context' => 'https://schema.org',
             '@type' => 'Product',
@@ -110,8 +127,22 @@ class StorefrontController extends Controller
             ],
         ];
 
+        if ($reviewsSummary['reviews_count'] > 0 && $reviewsSummary['rating_avg'] !== null) {
+            $schema['aggregateRating'] = [
+                '@type' => 'AggregateRating',
+                'ratingValue' => $reviewsSummary['rating_avg'],
+                'reviewCount' => $reviewsSummary['reviews_count'],
+            ];
+        }
+
         return view('storefront.product-detail', [
             'product' => $detail,
+            'reviewsSummary' => $reviewsSummary,
+            'policyPages' => $policyPages,
+            'isAuthenticated' => $request->user() !== null,
+            'loginUrl' => route('login'),
+            'recommendedProducts' => $recommendedProducts,
+            'moreFromStoreProducts' => $moreFromStoreProducts,
             'canonicalUrl' => $canonicalUrl,
             'primaryImageUrl' => $primaryImage['url_medium'] ?? $primaryImage['url_original'] ?? null,
             'schemaJsonLd' => $schema,

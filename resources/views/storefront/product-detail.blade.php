@@ -40,14 +40,89 @@
 
     <div
         data-vue-component="product-detail-workbench"
-        data-vue-props="{{ json_encode(['product' => $product]) }}"
+        data-vue-props="{{ json_encode([
+            'product' => $product,
+            'reviewsSummary' => $reviewsSummary ?? ['rating_avg' => null, 'reviews_count' => 0, 'distribution' => [5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0]],
+            'policyPages' => $policyPages ?? [],
+            'isAuthenticated' => $isAuthenticated ?? false,
+            'loginUrl' => $loginUrl ?? route('login'),
+        ]) }}"
     >
         <div class="icl-surface-card p-4">
+            @if (empty($product['images']))
+                <div class="text-secondary small mb-2">Tanpa Foto</div>
+            @endif
             <h1 class="h4 fw-bold mb-2">{{ $product['name'] }}</h1>
             <div class="fs-4 fw-bold text-primary tabular-nums mb-2">
                 {{ \App\Support\Money::formatIdr((int) $product['price_min']) }}
             </div>
-            <p class="text-secondary mb-0">{{ $product['description'] ?? '' }}</p>
+            @if (! empty($product['store']['name']))
+                <div class="small text-secondary mb-2">
+                    Penjual: {{ $product['store']['name'] }}
+                </div>
+            @endif
+            <p class="text-secondary mb-3">{{ $product['description'] ?? '' }}</p>
+            @if (! empty($policyPages))
+                <div class="d-flex flex-wrap gap-3 small border-top pt-3">
+                    @foreach ($policyPages as $policy)
+                        <a href="{{ $policy['url'] }}" class="text-decoration-none text-primary">
+                            {{ $policy['title'] }}
+                        </a>
+                    @endforeach
+                </div>
+            @endif
         </div>
     </div>
+
+    @if (! empty($recommendedProducts))
+        <section class="mt-5" aria-labelledby="pdp-recommended-heading">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div>
+                    <h2 id="pdp-recommended-heading" class="h5 fw-bold text-dark mb-0">
+                        Produk yang Mungkin Anda Suka
+                    </h2>
+                    <p class="small text-secondary mb-0">
+                        Pilihan sejenis dan produk aktif terlaris yang tersedia di etalase
+                    </p>
+                </div>
+                <a href="{{ route('catalog') }}" class="btn btn-sm btn-outline-primary rounded-3 px-3">
+                    Lihat Semua Katalog
+                </a>
+            </div>
+            <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3">
+                @foreach ($recommendedProducts as $recProduct)
+                    <div class="col">
+                        <x-product-card :product="$recProduct" />
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
+    @if (! empty($moreFromStoreProducts))
+        <section class="mt-5" aria-labelledby="pdp-store-more-heading">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <div>
+                    <h2 id="pdp-store-more-heading" class="h5 fw-bold text-dark mb-0">
+                        Lainnya dari {{ $product['store']['name'] ?? 'Toko Ini' }}
+                    </h2>
+                    <p class="small text-secondary mb-0">
+                        Hemat ongkos kirim dengan menggabungkan produk dari toko yang sama
+                    </p>
+                </div>
+                @if (! empty($product['store']['slug']))
+                    <a href="{{ route('stores.show', $product['store']['slug']) }}" class="btn btn-sm btn-outline-primary rounded-3 px-3">
+                        Kunjungi Toko
+                    </a>
+                @endif
+            </div>
+            <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3">
+                @foreach ($moreFromStoreProducts as $storeProduct)
+                    <div class="col">
+                        <x-product-card :product="$storeProduct" />
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
 @endsection

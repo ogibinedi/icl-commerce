@@ -5,12 +5,15 @@ namespace Tests\Feature\Api\V1;
 use App\Enums\ApiErrorCode;
 use App\Enums\StoreRole;
 use App\Enums\StoreStatus;
+use App\Jobs\ProcessProductImageJob;
 use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\Product;
+use App\Models\ProductImage;
 use App\Models\Store;
 use App\Models\StoreMember;
 use App\Models\User;
+use App\Support\WebpImageProcessor;
 use Database\Seeders\CatalogTaxonomySeeder;
 use Database\Seeders\StoreAndUserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -263,6 +266,154 @@ class StoreAdminProductApiTest extends TestCase
         Storage::disk('public')->assertMissing($image->path_original);
         Storage::disk('public')->assertMissing($image->path_medium);
         Storage::disk('public')->assertMissing($image->path_thumb);
+    }
+
+    public function test_image_replace_deletes_old_files_creates_new_uuid_and_supports_metadata_update(): void
+    {
+        Storage::fake('public');
+        $this->seed([StoreAndUserSeeder::class, CatalogTaxonomySeeder::class]);
+
+        $owner = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
+        $tops = Category::query()->where('slug', 'kaos-atasan')->firstOrFail();
+
+        Sanctum::actingAs($owner);
+
+        $created = $this->postJson('/api/v1/stores/toko-utama/admin/products', [
+            'category_id' => $tops->id,
+            'name' => 'Kaos Ganti Gambar',
+            'variants' => [
+                ['sku' => 'RPL-001', 'price' => 89000, 'weight_grams' => 220, 'initial_stock' => 3],
+            ],
+        ])->assertStatus(201);
+
+        $productId = $created->json('data.id');
+
+        $firstUpload = $this->postJson("/api/v1/stores/toko-utama/admin/products/{$productId}/images", [
+            'image' => UploadedFile::fake()->image('awal.png', 900, 900),
+            'is_primary' => true,
+        ])->assertStatus(201);
+
+        $secondUpload = $this->postJson("/api/v1/stores/toko-utama/admin/products/{$productId}/images", [
+            'image' => UploadedFile::fake()->image('kedua.png', 900, 900),
+            'is_primary' => false,
+        ])->assertStatus(201);
+
+        $firstImageId = (int) $firstUpload->json('data.id');
+        $secondImageId = (int) $secondUpload->json('data.id');
+
+        $firstImageBefore = ProductImage::query()->findOrFail($firstImageId);
+        $oldOriginal = $firstImageBefore->path_original;
+        $oldMedium = $firstImageBefore->path_medium;
+        $oldThumb = $firstImageBefore->path_thumb;
+
+        Storage::disk('public')->assertExists($oldOriginal);
+        Storage::disk('public')->assertExists($oldMedium);
+        Storage::disk('public')->assertExists($oldThumb);
+
+        // Replace image 1 with a brand-new image file: generates new UUID paths & deletes all 3 old files permanently.
+        $replaced = $this->postJson("/api/v1/stores/toko-utama/admin/products/{$productId}/images/{$firstImageId}", [
+            'image' => UploadedFile::fake()->image('baru.jpg', 1200, 800),
+        ])->assertOk();
+
+        $firstImageAfter = ProductImage::query()->findOrFail($firstImageId);
+        $this->assertNotSame($oldOriginal, $firstImageAfter->path_original);
+        $this->assertNotSame($oldMedium, $firstImageAfter->path_medium);
+        $this->assertNotSame($oldThumb, $firstImageAfter->path_thumb);
+        $this->assertNotSame($firstUpload->json('data.url_original'), $replaced->json('data.url_original'));
+
+        Storage::disk('public')->assertMissing($oldOriginal);
+        Storage::disk('public')->assertMissing($oldMedium);
+        Storage::disk('public')->assertMissing($oldThumb);
+
+        Storage::disk('public')->assertExists($firstImageAfter->path_original);
+        Storage::disk('public')->assertExists($firstImageAfter->path_medium);
+        Storage::disk('public')->assertExists($firstImageAfter->path_thumb);
+
+        // Promote image 2 to primary via PATCH without touching its file paths.
+        $secondBefore = ProductImage::query()->findOrFail($secondImageId);
+        $this->patchJson("/api/v1/stores/toko-utama/admin/products/{$productId}/images/{$secondImageId}", [
+            'is_primary' => true,
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.is_primary', true);
+
+        $this->assertFalse((bool) ProductImage::query()->findOrFail($firstImageId)->is_primary);
+        $this->assertSame($secondBefore->path_original, ProductImage::query()->findOrFail($secondImageId)->path_original);
+
+        // Empty update payload fails validation (422).
+        $this->patchJson("/api/v1/stores/toko-utama/admin/products/{$productId}/images/{$secondImageId}", [])
+            ->assertStatus(422)
+            ->assertJsonPath('error_code', ApiErrorCode::VALIDATION_ERROR->value);
+
+        // Cross-store image update fails with 403.
+        $otherStore = Store::query()->create([
+            'name' => 'Toko Tetangga',
+            'slug' => 'toko-tetangga',
+            'status' => StoreStatus::ACTIVE,
+            'origin_destination_code' => '23',
+        ]);
+        $otherOwner = User::factory()->create();
+        StoreMember::query()->create([
+            'store_id' => $otherStore->id,
+            'user_id' => $otherOwner->id,
+            'role' => StoreRole::OWNER,
+            'is_active' => true,
+        ]);
+
+        Sanctum::actingAs($otherOwner);
+        $this->patchJson("/api/v1/stores/toko-utama/admin/products/{$productId}/images/{$secondImageId}", [
+            'is_primary' => false,
+        ])->assertStatus(403);
+    }
+
+    public function test_process_product_image_job_cleans_up_orphans_if_image_deleted_or_replaced(): void
+    {
+        Storage::fake('public');
+        $this->seed([StoreAndUserSeeder::class, CatalogTaxonomySeeder::class]);
+
+        $owner = User::query()->where('email', 'owner@icl-commerce.local')->firstOrFail();
+        $tops = Category::query()->where('slug', 'kaos-atasan')->firstOrFail();
+
+        Sanctum::actingAs($owner);
+
+        $created = $this->postJson('/api/v1/stores/toko-utama/admin/products', [
+            'category_id' => $tops->id,
+            'name' => 'Kaos Uji Anti Orphan',
+            'variants' => [
+                ['sku' => 'ORP-001', 'price' => 55000, 'weight_grams' => 200, 'initial_stock' => 2],
+            ],
+        ])->assertStatus(201);
+
+        $productId = (int) $created->json('data.id');
+        $upload = $this->postJson("/api/v1/stores/toko-utama/admin/products/{$productId}/images", [
+            'image' => UploadedFile::fake()->image('uji.png', 800, 800),
+            'is_primary' => true,
+        ])->assertStatus(201);
+
+        $imageId = (int) $upload->json('data.id');
+        $firstImage = ProductImage::query()->findOrFail($imageId);
+        $staleOriginalPath = $firstImage->path_original;
+        $staleBase = preg_replace('/-orig\.webp$/', '', $staleOriginalPath);
+
+        // Replace image so path_original changes, then simulate a delayed worker with the stale expectedOriginalPath.
+        $this->postJson("/api/v1/stores/toko-utama/admin/products/{$productId}/images/{$imageId}", [
+            'image' => UploadedFile::fake()->image('pengganti.png', 800, 800),
+        ])->assertOk();
+
+        // Even if stale original bytes lingered, stale worker exits early without creating orphan thumbnails.
+        Storage::disk('public')->put($staleOriginalPath, Storage::disk('public')->get(ProductImage::query()->findOrFail($imageId)->path_original));
+        (new ProcessProductImageJob($imageId, $staleOriginalPath))->handle(app(WebpImageProcessor::class));
+
+        Storage::disk('public')->assertMissing($staleBase.'-medium.webp');
+        Storage::disk('public')->assertMissing($staleBase.'-thumb.webp');
+
+        // Also test deleted image: worker must exit cleanly with zero files written.
+        Storage::disk('public')->delete($staleOriginalPath);
+        $this->deleteJson("/api/v1/stores/toko-utama/admin/products/{$productId}/images/{$imageId}")
+            ->assertOk();
+
+        (new ProcessProductImageJob($imageId))->handle(app(WebpImageProcessor::class));
+        $this->assertNull(ProductImage::query()->find($imageId));
     }
 
     public function test_cross_store_isolation_prevents_accessing_other_store_products(): void

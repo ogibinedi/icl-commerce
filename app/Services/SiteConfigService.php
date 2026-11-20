@@ -230,13 +230,23 @@ class SiteConfigService
             return new Collection;
         }
 
-        return Cache::remember(self::PUBLISHED_PAGES_CACHE_KEY, now()->addMinutes(30), static function (): Collection {
-            return CmsPage::query()
-                ->where('is_published', true)
-                ->orderBy('sort_order')
-                ->orderBy('id')
-                ->get();
-        });
+        $fetchRows = static fn (): array => CmsPage::query()
+            ->where('is_published', true)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get()
+            ->map(static fn (CmsPage $page): array => $page->getAttributes())
+            ->all();
+
+        $cached = Cache::remember(self::PUBLISHED_PAGES_CACHE_KEY, now()->addMinutes(30), $fetchRows);
+
+        if (! is_array($cached)) {
+            Cache::forget(self::PUBLISHED_PAGES_CACHE_KEY);
+            $cached = $fetchRows();
+            Cache::put(self::PUBLISHED_PAGES_CACHE_KEY, $cached, now()->addMinutes(30));
+        }
+
+        return CmsPage::hydrate($cached);
     }
 
     public function findPublishedPageBySlug(string $slug): CmsPage

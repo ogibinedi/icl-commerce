@@ -2,6 +2,7 @@
 
 namespace App\Repositories\Eloquent;
 
+use App\Enums\OrderStatus;
 use App\Enums\StoreStatus;
 use App\Models\CatalogAttribute;
 use App\Models\Category;
@@ -11,6 +12,7 @@ use App\Models\Store;
 use App\Repositories\Contracts\ProductRepositoryContract;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 
 class EloquentProductRepository implements ProductRepositoryContract
 {
@@ -48,16 +50,7 @@ class EloquentProductRepository implements ProductRepositoryContract
      */
     public function paginatePublic(array $filters, int $perPage): LengthAwarePaginator
     {
-        $query = Product::query()
-            ->where('is_active', true)
-            ->whereHas('store', fn (Builder $sq) => $sq->where('status', StoreStatus::ACTIVE))
-            ->whereHas('variants', fn (Builder $vq) => $vq->where('is_active', true))
-            ->with([
-                'store',
-                'category',
-                'images',
-                'variants' => fn ($vq) => $vq->where('is_active', true)->with('inventory'),
-            ])
+        $query = $this->basePublicSummaryQuery()
             ->withMin(['variants as min_price' => fn (Builder $vq) => $vq->where('is_active', true)], 'price')
             ->withMax(['variants as max_price' => fn (Builder $vq) => $vq->where('is_active', true)], 'price');
 
@@ -163,7 +156,9 @@ class EloquentProductRepository implements ProductRepositoryContract
         }
 
         return $query->with([
-            'store',
+            'store' => fn ($sq) => $sq->withCount([
+                'products as active_products_count' => fn (Builder $pq) => $pq->where('is_active', true),
+            ]),
             'category',
             'attributeValues.attribute',
             'attributeValues.option',
@@ -175,7 +170,148 @@ class EloquentProductRepository implements ProductRepositoryContract
                 ->where('is_active', true)
                 ->with(['linkedVariant.inventory', 'linkedVariant.product']),
             'images',
-        ])->first();
+        ])
+            ->withCount(['reviews as visible_reviews_count' => fn (Builder $rq) => $rq->where('is_visible', true)])
+            ->withAvg(['reviews as visible_reviews_avg' => fn (Builder $rq) => $rq->where('is_visible', true)], 'rating')
+            ->first();
+    }
+
+    public function findPublicById(int $productId): ?Product
+    {
+        return Product::query()
+            ->whereKey($productId)
+            ->where('is_active', true)
+            ->whereHas('store', fn (Builder $sq) => $sq->where('status', StoreStatus::ACTIVE))
+            ->whereHas('variants', fn (Builder $vq) => $vq->where('is_active', true))
+            ->with(['category'])
+            ->first();
+    }
+
+    /**
+     * @param  list<int>  $excludeProductIds
+     * @return Collection<int, Product>
+     */
+    public function findRecommendedProducts(Product $product, int $limit = 8, array $excludeProductIds = []): Collection
+    {
+        $limit = max(1, min(20, $limit));
+        $excludedIds = array_values(array_unique(array_merge([$product->id], $excludeProductIds)));
+
+        $parentCategoryId = $product->relationLoaded('category')
+            ? $product->category?->parent_id
+            : Category::query()->whereKey($product->category_id)->value('parent_id');
+
+        $relatedCategoryIds = [$product->category_id];
+        $childIds = Category::query()
+            ->where('parent_id', $product->category_id)
+            ->where('is_active', true)
+            ->pluck('id')
+            ->all();
+        $relatedCategoryIds = array_merge($relatedCategoryIds, $childIds);
+
+        if ($parentCategoryId !== null) {
+            $relatedCategoryIds[] = (int) $parentCategoryId;
+            $siblingIds = Category::query()
+                ->where('parent_id', $parentCategoryId)
+                ->where('is_active', true)
+                ->pluck('id')
+                ->all();
+            $relatedCategoryIds = array_merge($relatedCategoryIds, $siblingIds);
+        }
+
+        $relatedCategoryIds = array_values(array_unique(array_map('intval', $relatedCategoryIds)));
+
+        $categoryMatches = $this->basePublicSummaryQuery()
+            ->whereNotIn('id', $excludedIds)
+            ->whereIn('category_id', $relatedCategoryIds)
+            ->withExists([
+                'variants as has_available_stock' => fn (Builder $vq) => $vq
+                    ->where('is_active', true)
+                    ->whereHas('inventory', fn (Builder $iq) => $iq->whereRaw('(qty_on_hand - qty_reserved) > 0')),
+            ])
+            ->orderByRaw('CASE WHEN category_id = ? THEN 1 ELSE 0 END DESC', [$product->category_id])
+            ->orderByDesc('has_available_stock')
+            ->orderByDesc('visible_reviews_avg')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
+
+        $remaining = $limit - $categoryMatches->count();
+        if ($remaining <= 0) {
+            return $categoryMatches;
+        }
+
+        $alreadyPickedIds = array_values(array_unique(array_merge(
+            $excludedIds,
+            $categoryMatches->pluck('id')->all(),
+        )));
+
+        $fallbackMatches = $this->basePublicSummaryQuery()
+            ->whereNotIn('id', $alreadyPickedIds)
+            ->withExists([
+                'variants as has_available_stock' => fn (Builder $vq) => $vq
+                    ->where('is_active', true)
+                    ->whereHas('inventory', fn (Builder $iq) => $iq->whereRaw('(qty_on_hand - qty_reserved) > 0')),
+            ])
+            ->orderByDesc('has_available_stock')
+            ->orderByDesc(function ($sub): void {
+                $sub->from('order_items')
+                    ->join('orders', 'orders.id', '=', 'order_items.order_id')
+                    ->join('product_variants', 'product_variants.id', '=', 'order_items.variant_id')
+                    ->selectRaw('COALESCE(SUM(order_items.qty), 0)')
+                    ->whereColumn('product_variants.product_id', 'products.id')
+                    ->whereIn('orders.status', [
+                        OrderStatus::PAID->value,
+                        OrderStatus::PACKED->value,
+                        OrderStatus::SHIPPED->value,
+                        OrderStatus::COMPLETED->value,
+                    ]);
+            })
+            ->orderByDesc('visible_reviews_avg')
+            ->orderByDesc('id')
+            ->limit($remaining)
+            ->get();
+
+        return $categoryMatches->concat($fallbackMatches);
+    }
+
+    /**
+     * @param  list<int>  $excludeProductIds
+     * @return Collection<int, Product>
+     */
+    public function findMoreFromStore(int $storeId, array $excludeProductIds = [], int $limit = 4): Collection
+    {
+        $limit = max(1, min(20, $limit));
+        $excludedIds = array_values(array_unique(array_map('intval', $excludeProductIds)));
+
+        return $this->basePublicSummaryQuery()
+            ->where('store_id', $storeId)
+            ->when($excludedIds !== [], fn (Builder $q) => $q->whereNotIn('id', $excludedIds))
+            ->withExists([
+                'variants as has_available_stock' => fn (Builder $vq) => $vq
+                    ->where('is_active', true)
+                    ->whereHas('inventory', fn (Builder $iq) => $iq->whereRaw('(qty_on_hand - qty_reserved) > 0')),
+            ])
+            ->orderByDesc('has_available_stock')
+            ->orderByDesc('visible_reviews_avg')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    private function basePublicSummaryQuery(): Builder
+    {
+        return Product::query()
+            ->where('is_active', true)
+            ->whereHas('store', fn (Builder $sq) => $sq->where('status', StoreStatus::ACTIVE))
+            ->whereHas('variants', fn (Builder $vq) => $vq->where('is_active', true))
+            ->with([
+                'store',
+                'category',
+                'images',
+                'variants' => fn ($vq) => $vq->where('is_active', true)->with('inventory'),
+            ])
+            ->withCount(['reviews as visible_reviews_count' => fn (Builder $rq) => $rq->where('is_visible', true)])
+            ->withAvg(['reviews as visible_reviews_avg' => fn (Builder $rq) => $rq->where('is_visible', true)], 'rating');
     }
 
     public function findVariantForStore(int $storeId, int $variantId): ?ProductVariant

@@ -1158,3 +1158,114 @@ select:disabled,
     flex-direction: column;
     gap: 0.35rem;
 }
+
+/* Product Detail Page (PDP) Tabs, Store Card, Rating Bars & Sticky Gallery */
+@media (min-width: 992px) {
+    .pdp-gallery-sticky {
+        position: sticky;
+        top: 5.75rem;
+    }
+}
+
+.pdp-tab-list {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 0.25rem;
+    border-bottom: 1px solid var(--icl-border);
+    scrollbar-width: thin;
+}
+
+.pdp-tab-btn {
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: transparent;
+    color: #36413a;
+    font-weight: 600;
+    font-size: 0.9rem;
+    padding: 0.75rem 1.05rem;
+    min-height: 44px;
+    white-space: nowrap;
+    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+
+    &:hover {
+        color: var(--icl-primary);
+        background-color: #f4f8f5;
+    }
+
+    &.is-active {
+        color: var(--icl-primary-dark);
+        border-bottom-color: var(--icl-primary);
+        background-color: #f4f8f5;
+    }
+}
+
+.pdp-rating-bar-track {
+    height: 8px;
+    flex: 1 1 auto;
+    border-radius: 999px;
+    background-color: #e4e8e1;
+    overflow: hidden;
+}
+
+.pdp-rating-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background-color: #d97706;
+    transition: width 0.2s ease;
+}
+
+.pdp-star-btn {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--icl-border);
+    border-radius: 0.65rem;
+    background-color: #ffffff;
+    color: #6c757d;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+
+    &:hover {
+        border-color: #d97706;
+        color: #b45309;
+    }
+
+    &.is-filled {
+        border-color: #f59e0b;
+        background-color: #fef3c7;
+        color: #b45309;
+    }
+}
+
+.pdp-store-avatar,
+.pdp-reviewer-avatar {
+    width: 46px;
+    height: 46px;
+    border-radius: 999px;
+    background-color: var(--icl-primary-soft);
+    color: var(--icl-primary-dark);
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.pdp-recent-thumb {
+    aspect-ratio: 1 / 1;
+    width: 100%;
+    background-color: #f8f7f3;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+}

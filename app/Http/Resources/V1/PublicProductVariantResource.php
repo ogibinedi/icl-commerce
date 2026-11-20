@@ -37,6 +37,9 @@ class PublicProductVariantResource extends JsonResource
             'price' => $this->price,
             'currency' => config('commerce.currency'),
             'weight_grams' => $this->weight_grams,
+            'length_cm' => $this->length_cm,
+            'width_cm' => $this->width_cm,
+            'height_cm' => $this->height_cm,
             'chargeable_weight_grams' => Money::chargeableWeightGrams(
                 $this->weight_grams,
                 $this->length_cm,

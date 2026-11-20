@@ -16,12 +16,17 @@ class ProcessProductImageJob implements ShouldQueue
 
     public function __construct(
         public readonly int $productImageId,
+        public readonly ?string $expectedOriginalPath = null,
     ) {}
 
     public function handle(WebpImageProcessor $processor): void
     {
         $image = ProductImage::query()->find($this->productImageId);
         if ($image === null) {
+            return;
+        }
+
+        if ($this->expectedOriginalPath !== null && $image->path_original !== $this->expectedOriginalPath) {
             return;
         }
 
@@ -45,9 +50,17 @@ class ProcessProductImageJob implements ShouldQueue
         $disk->put($mediumPath, $processor->resizeToWebp($rawBytes, $mediumSize, 82));
         $disk->put($thumbPath, $processor->resizeToWebp($rawBytes, $thumbSize, 80));
 
-        $image->forceFill([
-            'path_medium' => $mediumPath,
-            'path_thumb' => $thumbPath,
-        ])->save();
+        $updated = ProductImage::query()
+            ->whereKey($image->id)
+            ->where('path_original', $image->path_original)
+            ->update([
+                'path_medium' => $mediumPath,
+                'path_thumb' => $thumbPath,
+                'updated_at' => now(),
+            ]);
+
+        if ($updated === 0) {
+            $disk->delete([$mediumPath, $thumbPath]);
+        }
     }
 }

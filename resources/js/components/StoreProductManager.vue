@@ -50,8 +50,15 @@ const stockSaving = ref(false);
 
 const imageTargetProduct = ref(null);
 const imageFile = ref(null);
+const imageVariantId = ref('');
 const imageIsPrimary = ref(true);
 const imageUploading = ref(false);
+const uploadFileInput = ref(null);
+const replaceFileInput = ref(null);
+const replacingImageId = ref(null);
+const confirmDeleteImageId = ref(null);
+const imageActionBusyId = ref(null);
+const brokenGalleryUrls = ref({});
 
 const flatCategories = computed(() => {
     const out = [];
@@ -532,11 +539,34 @@ async function submitStockAdjustment() {
 function openImageManager(product) {
     imageTargetProduct.value = product;
     imageFile.value = null;
-    imageIsPrimary.value = true;
+    imageVariantId.value = '';
+    imageIsPrimary.value = (product.images || []).length === 0;
+    replacingImageId.value = null;
+    confirmDeleteImageId.value = null;
+    if (uploadFileInput.value) {
+        uploadFileInput.value.value = '';
+    }
 }
 
 function onFileChange(event) {
     imageFile.value = event.target.files?.[0] || null;
+}
+
+function markGalleryUrlBroken(url) {
+    if (!url) {
+        return;
+    }
+    brokenGalleryUrls.value = {
+        ...brokenGalleryUrls.value,
+        [url]: true,
+    };
+}
+
+function variantDisplayLabel(variant) {
+    const snapshot = variant?.attributes_snapshot && typeof variant.attributes_snapshot === 'object'
+        ? Object.values(variant.attributes_snapshot).filter(Boolean).join(' / ')
+        : '';
+    return snapshot ? `${variant.sku} (${snapshot})` : (variant?.sku || '');
 }
 
 async function uploadImage() {
@@ -548,6 +578,9 @@ async function uploadImage() {
         const fd = new FormData();
         fd.append('image', imageFile.value);
         fd.append('is_primary', imageIsPrimary.value ? '1' : '0');
+        if (imageVariantId.value) {
+            fd.append('variant_id', String(imageVariantId.value));
+        }
 
         const { data: res } = await apiClient.post(
             `${props.apiBaseUrl}/products/${imageTargetProduct.value.id}/images`,
@@ -558,6 +591,10 @@ async function uploadImage() {
         const refreshed = products.value.find((p) => p.id === imageTargetProduct.value.id);
         imageTargetProduct.value = refreshed || null;
         imageFile.value = null;
+        imageVariantId.value = '';
+        if (uploadFileInput.value) {
+            uploadFileInput.value.value = '';
+        }
     } catch (err) {
         setNotice(err.message, 'danger');
     } finally {
@@ -565,14 +602,78 @@ async function uploadImage() {
     }
 }
 
-async function removeImage(productId, imageId) {
+function triggerReplaceImage(imageId) {
+    replacingImageId.value = imageId;
+    confirmDeleteImageId.value = null;
+    if (replaceFileInput.value) {
+        replaceFileInput.value.value = '';
+        replaceFileInput.value.click();
+    }
+}
+
+async function onReplaceFileChange(event) {
+    const file = event.target.files?.[0] || null;
+    const imageId = replacingImageId.value;
+    const product = imageTargetProduct.value;
+
+    if (!file || !imageId || !product) {
+        replacingImageId.value = null;
+        return;
+    }
+
+    imageActionBusyId.value = imageId;
     try {
-        await apiClient.delete(`${props.apiBaseUrl}/products/${productId}/images/${imageId}`);
+        const fd = new FormData();
+        fd.append('image', file);
+
+        const { data: res } = await apiClient.post(
+            `${props.apiBaseUrl}/products/${product.id}/images/${imageId}`,
+            fd,
+        );
+        setNotice(res.message || 'Gambar lama dihapus dan diganti dengan gambar baru.');
         await fetchProducts();
-        imageTargetProduct.value = products.value.find((p) => p.id === productId) || null;
-        setNotice('Gambar dihapus.');
+        imageTargetProduct.value = products.value.find((p) => p.id === product.id) || null;
     } catch (err) {
         setNotice(err.message, 'danger');
+    } finally {
+        imageActionBusyId.value = null;
+        replacingImageId.value = null;
+        if (replaceFileInput.value) {
+            replaceFileInput.value.value = '';
+        }
+    }
+}
+
+async function setPrimaryImage(productId, imageId) {
+    imageActionBusyId.value = imageId;
+    confirmDeleteImageId.value = null;
+    try {
+        const { data: res } = await apiClient.patch(
+            `${props.apiBaseUrl}/products/${productId}/images/${imageId}`,
+            { is_primary: true },
+        );
+        setNotice(res.message || 'Foto utama diperbarui.');
+        await fetchProducts();
+        imageTargetProduct.value = products.value.find((p) => p.id === productId) || null;
+    } catch (err) {
+        setNotice(err.message, 'danger');
+    } finally {
+        imageActionBusyId.value = null;
+    }
+}
+
+async function removeImage(productId, imageId) {
+    imageActionBusyId.value = imageId;
+    try {
+        await apiClient.delete(`${props.apiBaseUrl}/products/${productId}/images/${imageId}`);
+        confirmDeleteImageId.value = null;
+        await fetchProducts();
+        imageTargetProduct.value = products.value.find((p) => p.id === productId) || null;
+        setNotice('Gambar dihapus permanen.');
+    } catch (err) {
+        setNotice(err.message, 'danger');
+    } finally {
+        imageActionBusyId.value = null;
     }
 }
 
@@ -941,33 +1042,145 @@ onMounted(fetchProducts);
         </div>
 
         <div v-if="imageTargetProduct" class="icl-surface-card p-3 p-md-4 mb-3">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                <strong class="small">Galeri Foto WebP: {{ imageTargetProduct.name }}</strong>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <strong class="small d-block">Galeri Foto WebP: {{ imageTargetProduct.name }}</strong>
+                    <span class="small text-secondary">Setiap unggahan dan penggantian membuat berkas WebP ber-UUID baru sehingga cache browser langsung segar dan berkas lama dihapus permanen.</span>
+                </div>
                 <button type="button" class="btn btn-sm btn-outline-secondary" @click="imageTargetProduct = null">Tutup</button>
             </div>
-            <div class="row g-2 align-items-center mb-3">
-                <div class="col-12 col-md-6">
-                    <input type="file" accept="image/jpeg,image/png,image/webp" class="form-control form-control-sm" @change="onFileChange" />
+
+            <input
+                ref="replaceFileInput"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                class="d-none"
+                aria-label="Pilih berkas pengganti gambar"
+                @change="onReplaceFileChange"
+            />
+
+            <div class="row g-2 align-items-end mb-3">
+                <div class="col-12 col-md-5">
+                    <label for="imgUploadFile" class="form-label small mb-1">Tambah Foto Baru (JPG/PNG/WebP)</label>
+                    <input
+                        id="imgUploadFile"
+                        ref="uploadFileInput"
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        class="form-control form-control-sm"
+                        @change="onFileChange"
+                    />
                 </div>
-                <div class="col-6 col-md-3">
-                    <div class="form-check">
+                <div v-if="(imageTargetProduct.variants || []).length > 1" class="col-12 col-md-3">
+                    <label for="imgVariantSelect" class="form-label small mb-1">Tautkan ke Varian (Opsional)</label>
+                    <select id="imgVariantSelect" v-model="imageVariantId" class="form-select form-select-sm">
+                        <option value="">Semua Varian</option>
+                        <option v-for="v in imageTargetProduct.variants" :key="v.id" :value="v.id">
+                            {{ variantDisplayLabel(v) }}
+                        </option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <div class="form-check mb-1">
                         <input id="imgPrimary" v-model="imageIsPrimary" type="checkbox" class="form-check-input" />
                         <label for="imgPrimary" class="form-check-label small">Foto Utama</label>
                     </div>
                 </div>
-                <div class="col-6 col-md-3">
+                <div class="col-6 col-md-2">
                     <button type="button" class="btn btn-primary btn-sm w-100" :disabled="imageUploading || !imageFile" @click="uploadImage">
-                        <i class="fa-solid fa-upload me-1"></i>
+                        <i class="fa-solid fa-upload me-1" aria-hidden="true"></i>
                         {{ imageUploading ? 'Mengunggah...' : 'Unggah WebP' }}
                     </button>
                 </div>
             </div>
-            <div class="d-flex flex-wrap gap-2">
-                <div v-for="img in imageTargetProduct.images || []" :key="img.id" class="border rounded p-1 bg-light text-center">
-                    <img v-if="safeMediaUrl(img.url_thumb || img.url_original)" :src="safeMediaUrl(img.url_thumb || img.url_original)" width="72" height="72" class="rounded d-block mb-1" style="object-fit: cover;" />
-                    <button type="button" class="btn btn-xs btn-link text-danger p-0 small" @click="removeImage(imageTargetProduct.id, img.id)">
-                        Hapus
-                    </button>
+
+            <div v-if="(imageTargetProduct.images || []).length === 0" class="border rounded-3 bg-light p-3 small text-secondary">
+                <i class="fa-regular fa-image me-1" aria-hidden="true"></i>
+                Belum ada foto produk. Katalog dan halaman detail akan otomatis menampilkan placeholder sampai foto diunggah.
+            </div>
+
+            <div v-else class="d-flex flex-wrap gap-3">
+                <div
+                    v-for="img in imageTargetProduct.images || []"
+                    :key="img.id"
+                    class="border rounded-3 p-2 bg-light d-flex flex-column align-items-center"
+                    style="width: 148px;"
+                >
+                    <div class="w-100 d-flex align-items-center justify-content-between mb-1">
+                        <span v-if="img.is_primary" class="badge bg-primary text-white">Utama</span>
+                        <span v-else class="small text-secondary">Galeri</span>
+                        <span v-if="img.variant_id" class="badge text-bg-light border text-dark">Varian</span>
+                    </div>
+
+                    <div
+                        class="rounded border bg-white d-flex align-items-center justify-content-center overflow-hidden mb-2"
+                        style="width: 112px; height: 112px;"
+                    >
+                        <img
+                            v-if="safeMediaUrl(img.url_thumb || img.url_original) && !brokenGalleryUrls[safeMediaUrl(img.url_thumb || img.url_original)]"
+                            :src="safeMediaUrl(img.url_thumb || img.url_original)"
+                            :alt="`Foto produk ${imageTargetProduct.name}`"
+                            width="112"
+                            height="112"
+                            style="width: 100%; height: 100%; object-fit: cover;"
+                            @error="markGalleryUrlBroken(safeMediaUrl(img.url_thumb || img.url_original))"
+                        />
+                        <div v-else class="text-secondary small text-center p-2">
+                            <i class="fa-regular fa-image d-block mb-1" aria-hidden="true"></i>
+                            <span>Tanpa Foto</span>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-column gap-1 w-100">
+                        <button
+                            v-if="!img.is_primary"
+                            type="button"
+                            class="btn btn-outline-primary btn-sm py-1"
+                            :disabled="imageActionBusyId === img.id"
+                            @click="setPrimaryImage(imageTargetProduct.id, img.id)"
+                        >
+                            Jadikan Utama
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-outline-secondary btn-sm py-1"
+                            :disabled="imageActionBusyId === img.id"
+                            @click="triggerReplaceImage(img.id)"
+                        >
+                            {{ imageActionBusyId === img.id && replacingImageId === img.id ? 'Mengganti...' : 'Ganti Foto' }}
+                        </button>
+
+                        <div v-if="confirmDeleteImageId === img.id" class="border rounded bg-white p-1 text-center">
+                            <div class="small text-danger fw-semibold mb-1">Hapus permanen?</div>
+                            <div class="d-flex gap-1">
+                                <button
+                                    type="button"
+                                    class="btn btn-danger btn-sm py-0 flex-grow-1"
+                                    :disabled="imageActionBusyId === img.id"
+                                    @click="removeImage(imageTargetProduct.id, img.id)"
+                                >
+                                    Ya
+                                </button>
+                                <button
+                                    type="button"
+                                    class="btn btn-outline-secondary btn-sm py-0 flex-grow-1"
+                                    :disabled="imageActionBusyId === img.id"
+                                    @click="confirmDeleteImageId = null"
+                                >
+                                    Batal
+                                </button>
+                            </div>
+                        </div>
+                        <button
+                            v-else
+                            type="button"
+                            class="btn btn-outline-danger btn-sm py-1"
+                            :disabled="imageActionBusyId === img.id"
+                            @click="confirmDeleteImageId = img.id"
+                        >
+                            Hapus Permanen
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

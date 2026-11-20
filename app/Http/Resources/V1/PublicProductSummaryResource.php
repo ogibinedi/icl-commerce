@@ -22,6 +22,10 @@ class PublicProductSummaryResource extends JsonResource
     public function toArray(Request $request): array
     {
         $summary = $this->summarizeVariants($this->variants);
+        $reviewsCount = (int) ($this->visible_reviews_count ?? 0);
+        $ratingAvg = $reviewsCount > 0 && $this->visible_reviews_avg !== null
+            ? round((float) $this->visible_reviews_avg, 1)
+            : null;
 
         return [
             'id' => $this->id,
@@ -32,6 +36,8 @@ class PublicProductSummaryResource extends JsonResource
             'price_max' => $summary['max'],
             'currency' => config('commerce.currency'),
             'in_stock' => $summary['in_stock'],
+            'rating_avg' => $ratingAvg,
+            'reviews_count' => $reviewsCount,
             'thumbnail_url' => $this->resolveThumbnailUrl(),
             'store' => $this->whenLoaded('store', fn () => [
                 'name' => $this->store?->name,

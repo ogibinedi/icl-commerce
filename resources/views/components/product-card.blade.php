@@ -37,6 +37,7 @@
                     class="product-card-img"
                     width="300"
                     height="300"
+                    data-fallback-placeholder="1"
                     @if ($eager) fetchpriority="high" @else loading="lazy" @endif
                 >
             @else

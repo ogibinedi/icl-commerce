@@ -76,4 +76,40 @@ class PublicCatalogService
 
         return $product;
     }
+
+    public function getPublicProductById(int $productId): Product
+    {
+        $product = $this->products->findPublicById($productId);
+        if ($product === null) {
+            abort(404, 'Produk tidak ditemukan.');
+        }
+
+        return $product;
+    }
+
+    /**
+     * Load curated, deduplicated recommendations and other products from the same store.
+     *
+     * @return array{
+     *     recommended: Collection<int, Product>,
+     *     more_from_store: Collection<int, Product>
+     * }
+     */
+    public function getProductRecommendations(
+        Product $product,
+        int $recommendedLimit = 4,
+        int $storeLimit = 4,
+    ): array {
+        $recommended = $this->products->findRecommendedProducts($product, $recommendedLimit);
+        $excludeForStore = array_values(array_unique(array_merge(
+            [$product->id],
+            $recommended->pluck('id')->map(static fn (mixed $id): int => (int) $id)->all(),
+        )));
+        $moreFromStore = $this->products->findMoreFromStore($product->store_id, $excludeForStore, $storeLimit);
+
+        return [
+            'recommended' => $recommended,
+            'more_from_store' => $moreFromStore,
+        ];
+    }
 }

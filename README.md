@@ -13,13 +13,14 @@ Status repositori: **private (`proprietary`) — Fase 1–7 (fondasi, katalog, c
 - **Multi-Store Ready dari Hari Ke-1:** Dukungan `stores`, `store_members`, `UNIQUE(store_id, sku)`, dan pemisahan `checkouts -> orders` per toko (v1 berjalan dengan 1 toko default dari seeder).
 - **Katalog Adaptif per Kategori:** Mendukung atribut varian dan spesifikasi dinamis (`categories`, `attributes`, `attribute_options`, `category_attributes`), prinsip minimal 1 varian per produk, serta slot `ProductType` (`physical`, `digital`, `preorder`).
 - **Keamanan & Konsistensi Transaksi:** Pagar database `CHECK (qty_reserved >= 0 AND qty_reserved <= qty_on_hand)` pada `inventories`, `FK RESTRICT` pada `order_items`, idempotency key pada `checkouts`, audit log status (`order_status_histories`), serta buku mutasi stok *append-only* (`stock_movements`).
+- **Media WebP, Ulasan Terverifikasi & PDP Interaktif:** Manajemen gambar produk WebP ber-UUID (*immutable URL*, replace dengan hapus permanen file lama, anti-orphan worker), ulasan pembeli terverifikasi berbasis pesanan selesai (`COMPLETED`), kalkulator estimasi ongkir langsung di halaman produk, serta rekomendasi produk relevan tanpa duplikasi.
 - **Standar UI & Kode:** Bootstrap 5.3 + Font Awesome 7.3.1 (`@fortawesome/fontawesome-free`) lewat Vite; kebijakan nol emoji di seluruh UI, kode, maupun komentar.
 
 ---
 
 ## Prasyarat Minimum
 
-- **PHP:** 8.3+ (dikembangkan dan diuji pada PHP `8.5.12`) dengan ekstensi `pdo_mysql`, `mbstring`, `openssl`, `gd` (dukungan WebP), `sodium`, `bcmath`, `intl`, `zip`, `redis`
+- **PHP:** 8.3+ (dikembangkan dan diuji pada PHP `8.5.12`/`8.5.13` dan `8.6.0`) dengan ekstensi `pdo_mysql`, `mbstring`, `openssl`, `gd` (dukungan WebP), `sodium`, `bcmath`, `intl`, `zip`, `redis`
 - **Composer:** 2.x (diuji pada `2.11.2`)
 - **Database:** MariaDB `12.3 LTS` atau `13.0` (InnoDB)
 - **Cache / Queue (opsional di lokal):** Redis `7.x+` (diuji pada `8.10.3`)
@@ -115,7 +116,7 @@ app/
 ├── Policies/                Otorisasi kepemilikan & isolasi toko
 ├── Repositories/            Contracts (interface) & Eloquent implementations
 ├── Services/                Logika bisnis & transaksi database
-└── Support/                 Money, GuestToken, StoreContext, PhoneNormalizer, IpShield, MediaUrl, WebpImageProcessor, StorefrontShowcase
+└── Support/                 Money, GuestToken, StoreContext, PhoneNormalizer, IpShield, MediaUrl, WebpImageProcessor, SafeUrl, SafeCmsText, StorefrontShowcase
 ```
 
 Lihat [PROGRESS.md](PROGRESS.md) untuk status milestone dan [CHANGELOG.md](CHANGELOG.md) untuk riwayat perubahan.

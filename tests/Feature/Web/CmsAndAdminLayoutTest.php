@@ -5,9 +5,12 @@ namespace Tests\Feature\Web;
 use App\Models\CmsPage;
 use App\Models\NavigationMenu;
 use App\Models\User;
+use App\Services\SiteConfigService;
 use Database\Seeders\SiteConfigSeeder;
 use Database\Seeders\StoreAndUserSeeder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 class CmsAndAdminLayoutTest extends TestCase
@@ -250,5 +253,44 @@ class CmsAndAdminLayoutTest extends TestCase
             ->assertSee('Toko Utama ICL Resmi')
             ->assertSee('Pusat periferal kerja dan rakitan bergaransi.')
             ->assertSee('Pengiriman sameday tersedia sampai jam 16.00 WIB.');
+    }
+
+    public function test_list_published_pages_works_with_serialized_cache_when_serializable_classes_is_false(): void
+    {
+        $this->seed([StoreAndUserSeeder::class, SiteConfigSeeder::class]);
+
+        $previousDefault = config('cache.default');
+        $previousSerializable = config('cache.serializable_classes');
+        $service = app(SiteConfigService::class);
+
+        try {
+            config([
+                'cache.default' => 'file',
+                'cache.serializable_classes' => false,
+            ]);
+            Cache::setDefaultDriver('file');
+            Cache::forget(SiteConfigService::PUBLISHED_PAGES_CACHE_KEY);
+
+            // First call populates serialized cache; second call reads back from serialized cache.
+            $first = $service->listPublishedPages();
+            $second = $service->listPublishedPages();
+
+            $this->assertInstanceOf(EloquentCollection::class, $first);
+            $this->assertInstanceOf(EloquentCollection::class, $second);
+            $this->assertNotEmpty($second);
+            $this->assertInstanceOf(CmsPage::class, $second->first());
+            $this->assertSame(
+                $first->pluck('slug')->all(),
+                $second->pluck('slug')->all(),
+            );
+            $this->assertContains('tentang-kami', $second->pluck('slug')->all());
+        } finally {
+            Cache::forget(SiteConfigService::PUBLISHED_PAGES_CACHE_KEY);
+            config([
+                'cache.default' => $previousDefault,
+                'cache.serializable_classes' => $previousSerializable,
+            ]);
+            Cache::setDefaultDriver((string) $previousDefault);
+        }
     }
 }

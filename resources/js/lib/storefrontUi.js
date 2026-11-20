@@ -388,7 +388,30 @@ function initNewsletterPreview() {
     });
 }
 
+function initImageFallbackPlaceholders() {
+    document.addEventListener(
+        'error',
+        (event) => {
+            const target = event.target;
+            if (!(target instanceof HTMLImageElement)) {
+                return;
+            }
+            if (target.dataset.fallbackPlaceholder !== '1' || target.dataset.fallbackHandled === '1') {
+                return;
+            }
+
+            target.dataset.fallbackHandled = '1';
+            const wrap = createEl('div', 'text-secondary small text-center p-3');
+            wrap.appendChild(createIcon('fa-regular fa-image fa-lg d-block mb-1'));
+            wrap.appendChild(createEl('span', '', 'Tanpa Foto'));
+            target.replaceWith(wrap);
+        },
+        true,
+    );
+}
+
 export function initStorefrontUi() {
+    initImageFallbackPlaceholders();
     initWishlistSync();
     initLiveCartDrawer();
     initRailScrollers();

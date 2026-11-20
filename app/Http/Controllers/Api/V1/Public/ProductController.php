@@ -42,4 +42,15 @@ class ProductController extends Controller
 
         return ApiResponse::success(new PublicProductDetailResource($product));
     }
+
+    public function recommendations(Request $request, int $productId): JsonResponse
+    {
+        $product = $this->catalogService->getPublicProductById($productId);
+        $data = $this->catalogService->getProductRecommendations($product, 4, 4);
+
+        return ApiResponse::success([
+            'recommended' => PublicProductSummaryResource::collection($data['recommended'])->resolve($request),
+            'more_from_store' => PublicProductSummaryResource::collection($data['more_from_store'])->resolve($request),
+        ]);
+    }
 }
